@@ -14,4 +14,7 @@ set -euo pipefail
 CONFIG="${1:?usage: sbatch hpc/03_bench.sbatch CONFIG.yaml [pitesqd options]}"
 shift || true
 source "${REPO_DIR:-/scratch/data/${USER}/pite-sqd}/hpc/env.sh"
+# the main process (spectral bounds) may use all cores; workers are set to one thread each in the code
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK}" OPENBLAS_NUM_THREADS="${SLURM_CPUS_PER_TASK}" MKL_NUM_THREADS="${SLURM_CPUS_PER_TASK}"
+# rerunning the same command after a timeout resumes from results/<name>/partial.jsonl
 pitesqd all "${CONFIG}" --workers "${SLURM_CPUS_PER_TASK}" "$@"

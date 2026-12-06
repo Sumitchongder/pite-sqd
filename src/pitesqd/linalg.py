@@ -57,6 +57,18 @@ def spectral_bounds(H: LinearOperator, pad: float = 0.02, tol: float = 1e-5, see
     return Spectrum(lo - pad * w, hi + pad * w)
 
 
+def spectral_bounds_from_ground(H: LinearOperator, e_ground: float, pad: float = 0.05, tol: float = 1e-4, seed: int = 0) -> Spectrum:
+    """Spectral interval using the known ground energy; only the top eigenvalue is computed (Lanczos).
+
+    The lower edge is padded by ``pad * width`` so that a lower state in another spin sector of the
+    same particle-number space (not expected for the closed-shell systems here) stays inside.
+    """
+    rng = np.random.default_rng(seed)
+    hi = float(eigsh(H, k=1, which="LA", v0=rng.standard_normal(H.shape[0]), tol=tol, return_eigenvectors=False)[0])
+    w = max(hi - e_ground, 1e-12)
+    return Spectrum(e_ground - pad * w, hi + 0.02 * w)
+
+
 def _n_terms(z: float) -> int:
     z = abs(z)
     return int(np.ceil(z + 10.0 * z ** (1.0 / 3.0) + 30))

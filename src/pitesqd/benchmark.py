@@ -25,7 +25,7 @@ import math
 import multiprocessing as mp
 import os
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -117,7 +117,16 @@ def run_benchmark(system: System, cfg: BenchConfig, outdir: str | Path, workers:
     outdir = Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     ctx = Context(system)
-    spec_bounds = ctx.spec
+    spec_file = outdir / "spectrum.json"
+    if spec_file.exists():  # cached from an earlier (interrupted) run
+        from .linalg import Spectrum
+
+        spec_bounds = Spectrum(*json.loads(spec_file.read_text()))
+    else:
+        t0 = time.time()
+        spec_bounds = ctx.spec
+        spec_file.write_text(json.dumps([spec_bounds.e_min, spec_bounds.e_max]))
+        log.info("spectral bounds [%.6f, %.6f] in %.0f s", spec_bounds.e_min, spec_bounds.e_max, time.time() - t0)
     tasks = []
     for family, specs in cfg.families.items():
         for spec in specs:
@@ -125,26 +134,42 @@ def run_benchmark(system: System, cfg: BenchConfig, outdir: str | Path, workers:
                 seeds = [(SELECT, cfg.select_seeds), (EVAL, cfg.eval_seeds)]
                 tasks.append((family, s, cfg.shots, seeds, cfg.symmetrize_spin))
     workers = workers or int(os.environ.get("SLURM_CPUS_PER_TASK", os.cpu_count() or 1))
-    log.info("%s: %d settings on %d workers", system.name, len(tasks), workers)
+    # checkpoint: every finished setting is appended to partial.jsonl; a rerun skips those settings
+    partial = outdir / "partial.jsonl"
     rows: list[dict] = []
     metas: list[dict] = []
-    if workers > 1:
+    done: set[tuple[str, str]] = set()
+    if partial.exists():
+        for line in partial.read_text().splitlines():
+            if line.strip():
+                rec = json.loads(line)
+                rows += rec["rows"]
+                metas.append(rec["meta"])
+                done.add((rec["meta"]["family"], rec["meta"]["setting"]))
+        log.info("resuming: %d settings already done", len(done))
+    todo = [t for t in tasks if (t[0], setting_label(t[1])) not in done]
+    log.info("%s: %d settings (%d to run) on %d workers", system.name, len(tasks), len(todo), workers)
+
+    def record(r: list[dict], m: dict) -> None:
+        rows.extend(r)
+        metas.append(m)
+        with partial.open("a") as f:
+            f.write(json.dumps({"rows": r, "meta": m}, default=_default) + "\n")
+        log.info("  %-10s %-70s %.1fs", m["family"], m["setting"][:70], m["seconds"])
+
+    if workers > 1 and todo:
         # one BLAS/OpenMP thread per worker; spawn avoids fork-after-threads deadlocks
         for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
             os.environ[var] = "1"
         ctx_mp = mp.get_context("spawn")
         with ProcessPoolExecutor(workers, mp_context=ctx_mp, initializer=_init_worker, initargs=(system, spec_bounds)) as ex:
-            for r, m in ex.map(_run_setting, tasks):
-                rows += r
-                metas.append(m)
-                log.info("  %-10s %-70s %.1fs", m["family"], m["setting"][:70], m["seconds"])
-    else:
+            futures = [ex.submit(_run_setting, t) for t in todo]
+            for fut in as_completed(futures):
+                record(*fut.result())
+    elif todo:
         _init_worker(system, spec_bounds)
-        for t in tasks:
-            r, m = _run_setting(t)
-            rows += r
-            metas.append(m)
-            log.info("  %-10s %-70s %.1fs", m["family"], m["setting"][:70], m["seconds"])
+        for t in todo:
+            record(*_run_setting(t))
     _write_csv(rows, outdir / "runs.csv")
     (outdir / "samplers.json").write_text(json.dumps(metas, indent=1, default=_default))
     result = summarize(system, cfg, rows, metas)

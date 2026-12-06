@@ -28,3 +28,12 @@ def test_energy_moments(h4chain):
     hf = h4chain.hf_state()
     mean, sigma = energy_moments(H, hf)
     assert abs(mean - h4chain.hf_energy) < 1e-10 and sigma > 0
+
+
+def test_bounds_from_ground_contain_spectrum(h4chain):
+    from pitesqd.linalg import spectral_bounds_from_ground
+
+    H = h4chain.linear_operator()
+    w = np.linalg.eigvalsh(dense(H))
+    spec = spectral_bounds_from_ground(H, h4chain.fci_energy)
+    assert spec.e_min <= w[0] and spec.e_max >= w[-1]

@@ -23,3 +23,15 @@ def test_run_benchmark_small(hub4, tmp_path):
     res = run_benchmark(hub4, cfg, tmp_path, workers=1)
     assert set(res["curves"]) == {"LUCJ", "PITE"} and res["kill_test"] is not None
     assert (tmp_path / "runs.csv").exists()
+
+
+def test_run_benchmark_resumes_from_checkpoint(hub4, tmp_path):
+    cfg = BenchConfig(shots=[20, 60], select_seeds=1, eval_seeds=2, targets_mha=[10.0], primary_target_mha=10.0,
+                      families={"LUCJ": [{"kind": "lucj", "n_reps": 1, "pairs": "all"}],
+                                "PITE": [{"kind": "pite", "base": "hf", "x_units": [1, 2], "centre": "ccsd"}]})
+    first = run_benchmark(hub4, cfg, tmp_path, workers=1)
+    lines = (tmp_path / "partial.jsonl").read_text().splitlines()
+    (tmp_path / "partial.jsonl").write_text("\n".join(lines[:2]) + "\n")  # pretend the job died after 2 settings
+    second = run_benchmark(hub4, cfg, tmp_path, workers=1)
+    assert first["shots_to_target"] == second["shots_to_target"]
+    assert len((tmp_path / "partial.jsonl").read_text().splitlines()) == 3

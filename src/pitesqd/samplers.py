@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 import ffsim
 import numpy as np
 
-from .linalg import Spectrum, cos_filter, energy_moments, expm_i, expm_neg, spectral_bounds
+from .linalg import Spectrum, cos_filter, energy_moments, expm_i, expm_neg, spectral_bounds, spectral_bounds_from_ground
 from .systems import System
 
 
@@ -77,7 +77,10 @@ class Context:
     @property
     def spec(self) -> Spectrum:
         if self._spec is None:
-            self._spec = spectral_bounds(self.H)
+            if self.system.dim > 5_000_000:  # 28- and 32-qubit systems: reuse the known ground energy, one Lanczos run
+                self._spec = spectral_bounds_from_ground(self.H, self.system.fci_energy)
+            else:
+                self._spec = spectral_bounds(self.H)
         return self._spec
 
     def lucj_state(self, n_reps: int = 1, pairs: str = "heavy-hex", optimize: bool = False) -> np.ndarray:
