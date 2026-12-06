@@ -1,0 +1,19 @@
+{
+ "lucj": {
+  "n_reps": 1,
+  "pairs": "all",
+  "optimize": false
+ },
+ "skqd": {
+  "krylov_dim": 2,
+  "dt_units": 0.5,
+  "steps_per_dt": 1
+ },
+ "pite": {
+  "x_units": 1,
+  "centre": "ccsd",
+  "steps": 1,
+  "n_trotter": 1
+ },
+ "selected_at_budget": 1000
+}
