@@ -1,0 +1,88 @@
+# Research plan: imaginary-time-filtered sampling for SQD
+
+Fixed on 2026-12-06, before the full runs. Changes after this date are listed at the end with the reason.
+
+## Gap
+SQD (Robledo-Moreno et al., Sci. Adv. 11, eadu9991, 2025) is only as good as the configurations its
+samples contain. Samples come from CCSD-initialised LUCJ circuits, time-evolved Krylov states (SKQD,
+arXiv:2501.09702), amplitude amplification (arXiv:2605.02565), auxiliary-field circuits
+(arXiv:2609.01264) or a DMRG-derived unitary filter (FSQD, arXiv:2605.28040, spin chains only).
+Probabilistic imaginary-time evolution (PITE; Kosugi et al., PRR 4, 033121, 2022) is a non-variational
+filter with a built-in success flag. A literature search on 2026-12-06 found no study of PITE (or any
+post-selected imaginary-time filter) as an SQD sampler at equal shots.
+
+## Question
+At a fixed number of circuit executions (rejected PITE shots included), do samples drawn after one or
+two PITE steps give a lower SQD energy than LUCJ or SKQD samples, and for which systems?
+
+## Claim to test
+PITE filtering raises the sampled weight on the configurations that matter enough to offset its
+success-probability cost, for a stated class of systems. The paper reports where it does and where it
+does not. A known counter-argument (Reinholdt et al., JCTC 21, 6811, 2025; SQD-AA) is that states close
+to the ground state concentrate samples on few configurations; the `Ground` and `ITE-ideal` references
+test this directly.
+
+## Systems
+| config | system | qubits | FCI dim |
+| --- | --- | --- | --- |
+| hubbard10_u4 / hubbard10_u8 | Hubbard ring, 10 sites, half filling, U/t = 4, 8 | 20 | 63,504 |
+| n2_eq_24q / n2_str_24q | N2 1.10 / 2.00 A, cc-pVDZ (10e,12o) | 24 | 627,264 |
+| h2o_eq_24q / h2o_str_24q | H2O eq. / both O-H x2, cc-pVDZ (8e,12o) | 24 | 245,025 |
+| hubbard14_u4 | Hubbard ring, 14 sites, U/t = 4 | 28 | 11,778,624 |
+| n2_eq_32q | N2 1.10 A, cc-pVDZ (10e,16o), reduced grid | 32 | 19,079,424 |
+| hubbard6_u4 | Hubbard ring, 6 sites (hardware companion) | 12 | 400 |
+
+**Scope change from the original 12-20-qubit plan.** The 12- and 16-qubit pilots (hubbard6_u4,
+n2_eq_16q, n2_str_16q) showed that the SQD subspace, the product of the distinct sampled alpha and beta
+strings, reaches the full Hilbert space after 300 shots (12 qubits) or 1e4-1e5 shots (16 qubits), so
+every sampler converges and the comparison has no resolving power. The comparison therefore uses
+20-32 qubits, where FCI references are still affordable on the cluster.
+
+## Samplers (families and grids; see configs/)
+* LUCJ: 1-2 layers, heavy-hex or all-to-all pairs, plain or compressed CCSD initialisation.
+* SKQD: Krylov dimension 2/4/8, dt = {0.5,1,2,4} pi/W.
+* PITE: base HF or LUCJ, 1-2 steps, strength x = {0.5,1,2,4}/sigma, centre = CCSD energy.
+* PITE-centre (ablation): centre = HF, MP2 or exact energy (oracle).
+* ITE-ideal and Ground: idealised references (not implementable as stated).
+
+## Metrics
+* SQD energy error versus circuit executions (rejected shots included); shots to 10, 5, 1.6, 1 mHa.
+* Ground-state weight inside the subspace versus subspace dimension.
+* PITE success probability versus shot saving relative to LUCJ.
+
+## Protocol
+Selection on 3 sample sets per budget by lowest mean SQD energy (variational, no reference needed);
+evaluation on 10 fresh sample sets. Label-keyed random streams.
+
+## Kill test (pre-registered)
+Per system: ratio = shots(LUCJ) / shots(PITE) to reach 1.6 mHa on the evaluation sets.
+Decision (scripts/summarize.py): **continue** to the sweeps and hardware if the ratio is >= 1.5 on at
+least one 20-32-qubit system; otherwise **stop** and write up the negative result. Either outcome is
+reported in full, together with the PITE-vs-SKQD comparison (secondary, no threshold).
+
+## Hardware (week 9)
+12-qubit Hubbard ring (13 qubits with the ancilla), one Runtime job: LUCJ, SKQD (3 Krylov circuits)
+and PITE (1 step, 1 Trotter step), equal executions per sampler. Settings frozen from the noiseless
+benchmark of the same system (scripts/select_hw_params.py) and committed before the job. Measured:
+strict and configuration-recovery SQD errors, PITE acceptance, valid-particle-number fraction for
+accepted versus rejected PITE shots (ancilla as an error flag), energy versus shots by subsampling.
+Expected two-qubit gates on Heron (FakeFez transpilation): LUCJ ~140, SKQD up to ~490, PITE ~560;
+the PITE circuit may be dominated by noise, which is itself a reportable result. At 12 qubits the
+subspace saturates quickly, so the hardware part tests noise robustness, not scaling.
+
+## Timeline (12 weeks)
+| weeks | work |
+| --- | --- |
+| 1-2 | pipeline validated against FCI; 16-qubit pilot (done) |
+| 3-5 | 20-24-qubit benchmarks, kill test (week 5) |
+| 6-8 | full sweeps incl. 28/32 qubits, ablations (centre, steps, Trotter error with circuits) |
+| 9 | noise simulation, hardware run |
+| 10-12 | paper (arXiv, then journal) |
+
+## Risks
+* PITE circuits are deeper than LUCJ; noise may erase the filter on hardware.
+* Crowded area: re-check arXiv weekly (search "sample-based quantum diagonalization", "QSCI", "imaginary-time" + "SQD").
+* CCSD may not converge for stretched geometries; LUCJ then uses MP2 amplitudes (reported).
+
+## Changes after 2026-12-06
+(none yet)

@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+# generated (regenerate with `pitesqd`); final paper data/figures go under paper/
+data/
+results/
+logs/*
+!logs/.gitkeep
+# LaTeX
+paper/*.aux
+paper/*.log
+paper/*.out
+paper/*.bbl
+paper/*.blg
+paper/*.synctex.gz
+paper/*.pdf
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*Notes.bib
+# secrets: never commit IBM Quantum tokens
+.env
+qiskit-ibm.json

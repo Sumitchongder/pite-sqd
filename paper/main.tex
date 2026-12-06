@@ -1,0 +1,83 @@
+% Manuscript skeleton. Introduction, methods and protocol are written; every result, number,
+% figure and the abstract are filled in only from results/*/benchmark.json and the hardware
+% summary after the HPC and QPU runs. Red \pending{} markers must all be gone before submission.
+\documentclass[aps,pra,twocolumn,superscriptaddress,nofootinbib,floatfix]{revtex4-2}
+\usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,bm}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\newcommand{\pending}[1]{\textcolor{red}{[pending: #1]}}
+\providecommand{\ket}[1]{|#1\rangle}
+
+\begin{document}
+
+\title{Imaginary-time-filtered sampling for sample-based quantum diagonalization}
+
+\author{Sumit Tapas Chongder}
+\affiliation{Department of Computer Science \& Engineering, Indian Institute of Technology Jodhpur, Jodhpur 342030, India}
+\affiliation{Department of Physics, Indian Institute of Technology Jodhpur, Jodhpur 342030, India}
+\date{\today}
+
+\begin{abstract}
+\pending{written last, from the results; state the systems, the equal-shot comparison, the kill-test outcome, the hardware outcome and the limits, without claims beyond the data}
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+Sample-based quantum diagonalization (SQD)~\cite{robledo2025sqd}, closely related to quantum-selected configuration interaction (QSCI)~\cite{kanno2023qsci}, uses a quantum computer only to propose electronic configurations: computational-basis samples of a prepared state define a subspace in which the Hamiltonian is diagonalized classically. The result is variational, and configuration recovery makes it tolerant of hardware noise~\cite{robledo2025sqd}. Its accuracy at a given number of shots depends on which configurations the sampled state makes likely. Samples have been drawn from local unitary cluster Jastrow (LUCJ) circuits initialised with coupled-cluster amplitudes~\cite{motta2023lucj,robledo2025sqd}, from time-evolved states~\cite{mikkelsen2025teqsci,yu2025skqd}, from amplitude-amplified states~\cite{stockinger2026sqdaa}, from auxiliary-field circuits~\cite{agarwal2026dfsqd} and from states filtered by a tensor-network-built unitary~\cite{xu2026fsqd}. A known difficulty is that states with large ground-state overlap concentrate their weight on few configurations, so that the configurations needed for an accurate energy are rarely sampled~\cite{reinholdt2025critical,stockinger2026sqdaa}.
+
+Probabilistic imaginary-time evolution (PITE)~\cite{kosugi2022pite,nishi2023pite} realises a non-unitary imaginary-time step with one ancilla, controlled forward and backward real-time evolution and post-selection; the ancilla outcome is a built-in success flag. It needs no parameter optimisation and, unlike quantum imaginary-time evolution (QITE)~\cite{motta2020qite}, no measurement-based reconstruction of each step. PITE is therefore a natural candidate sampler for SQD, but it is not obvious that it helps: filtering towards the ground state may concentrate the samples further, and rejected shots cost budget.
+
+This work asks a narrow question: \emph{at a fixed number of circuit executions, counting rejected PITE shots, do samples drawn after one or two PITE steps give a lower SQD energy than LUCJ or sample-based Krylov (SKQD) samples, and for which systems?} We fix the comparison protocol and a decision rule before the full runs, report where PITE helps and where it does not, and separate the effect of filtering from that of spreading the samples with idealised references.
+
+\pending{contribution list, written from the results}
+
+\section{Methods}\label{sec:methods}
+\subsection{Systems}
+We study N$_2$ near equilibrium (1.10~\AA) and stretched (2.00~\AA) and H$_2$O at equilibrium and with both O--H bonds stretched to twice their length, in the cc-pVDZ basis with (10e,12o) and (8e,12o) active spaces (24 qubits), and the half-filled one-dimensional Fermi--Hubbard ring with 10 sites ($U/t=4$ and $8$; 20 qubits) and 14 sites ($U/t=4$; 28 qubits). A (10e,16o) N$_2$ active space (32 qubits) is a scale point. Integrals, Hartree--Fock (HF), MP2, CCSD and FCI references are computed with PySCF~\cite{sun2020pyscf}; molecules are sampled in the canonical HF orbital basis, Hubbard rings in the site basis. Smaller systems (12 and 16 qubits) are not used for the comparison because the SQD subspace, the product of the distinct sampled $\alpha$ and $\beta$ strings, reaches the full space after a few hundred shots.
+
+\subsection{Samplers}
+All samplers act on the HF determinant $\ket{\Phi}$ or on an LUCJ state and are simulated exactly in the fixed-particle-number space with ffsim~\cite{ffsim}.
+
+\emph{LUCJ.} The LUCJ operator is initialised from CCSD amplitudes (MP2 amplitudes if CCSD does not converge)~\cite{motta2023lucj,robledo2025sqd}, with one or two layers, heavy-hex or all-to-all interaction pairs, and with or without the compressed fit of the amplitudes provided by ffsim.
+
+\emph{SKQD.} Krylov states $e^{-ik\,\Delta t\,H}\ket{\Phi}$, $k=0,\dots,d-1$, each receiving $1/d$ of the shots~\cite{yu2025skqd}, with $\Delta t=c\,\pi/W$ and $W$ the spectral width.
+
+\emph{PITE.} For ancilla outcome 0, one first-order PITE step applies~\cite{kosugi2022pite,nishi2023pite}
+\begin{equation}
+f(H)=\gamma\left[\cos\!\big(x(H-E)\big)-\tfrac{1}{s}\sin\!\big(x(H-E)\big)\right],\quad s=\tan\phi,\ \gamma=\sin\phi,
+\end{equation}
+which equals $\cos[x(H-E_c)]$ with $E_c=E+(\phi-\pi/2)/x$. Every first-order PITE step is therefore a cosine filter, parametrised by its strength $x$ and its centre $E_c$; we set $x=c/\sigma$, with $\sigma$ the energy standard deviation of the base state, and $E_c$ to the CCSD energy (ablation: HF, MP2 and the exact energy). $K$ steps use $K$ ancillas, all post-selected on 0, and the success probability is $\lVert f(H)^K\ket{\psi}\rVert^2$. On hardware the step is the circuit $H_a\,e^{-ix(H-E_c)\otimes Z_a}\,H_a$, whose ancilla-0 branch is $\cos[x(H-E_c)]$ exactly; Trotterising $e^{-ix(H-E_c)\otimes Z_a}$ only adds a $Z_a$ factor to the diagonal rotations.
+
+\emph{References.} The ideal imaginary-time filter $e^{-\tau(H-E_0)}$ (exact PITE with the exact ground energy) and samples of the exact ground state bound what a perfect filter could achieve; neither is implementable as stated.
+
+\subsection{SQD and shot accounting}
+A budget of $S$ circuit executions is split over a sampler's circuits; a circuit with acceptance probability $p$ returns $\mathrm{Binomial}(n,p)$ configurations, so rejected PITE shots count. The subspace is the product of the distinct sampled $\alpha$ and $\beta$ strings (their union for $N_\alpha=N_\beta$), diagonalized with \texttt{qiskit-addon-sqd}~\cite{qiskitaddonsqd}. Noiseless samples have the right particle numbers, so configuration recovery is used only for hardware data.
+
+\subsection{Protocol}
+Every sampler family has a grid of settings. For each budget, the setting with the lowest mean SQD energy on three selection sample sets is chosen; because SQD energies are variational, this uses no reference energy. The chosen setting is evaluated on ten fresh sample sets, and only these enter the reported errors. Random streams are keyed by labels, so results are reproducible. The decision rule, fixed before the full runs, is that PITE continues to the hardware stage if, on at least one of the 20--32-qubit systems, it reaches 1.6~mHa with at least 1.5 times fewer shots than LUCJ.
+
+\subsection{Hardware}
+\pending{device, job IDs, circuits, shots, two-qubit-gate counts, and the pre-registered sampler settings (frozen from the noiseless benchmark of the 12-qubit Hubbard ring before the QPU job)}
+
+\section{Results}
+\pending{energy error versus circuit executions per sampler and system; ground-state weight captured versus subspace size; PITE success probability versus gain; kill-test table; filter-strength and centre ablations; Trotter-step dependence}
+
+\section{Hardware results}
+\pending{per-sampler errors with strict post-selection and with configuration recovery; ancilla as an error flag (valid-particle-number fraction for accepted versus rejected shots); comparison with the noiseless and noisy simulations of the same circuits}
+
+\section{Discussion}
+\pending{where PITE helps and where it does not, and why; limitations: exact (untrotterised) state simulation in the benchmark, active spaces small enough for FCI, one hardware system of 12 qubits, idealised references not implementable}
+
+\section{Conclusion}
+\pending{}
+
+\section*{Data and code availability}
+Code, configurations, all benchmark outputs and every hardware shot will be available at \url{https://github.com/Sumitchongder/pite-sqd} (code version \pending{commit}).
+
+\begin{acknowledgments}
+The author acknowledges the use of IBM Quantum services and of the high-performance computing facility of IIT Jodhpur. The views expressed are those of the author and do not reflect the official policy or position of IBM or the IBM Quantum team.
+Generative AI (Anthropic's Claude) was used to write and debug code and to draft and edit the manuscript. The author reviewed and verified all code, derivations, results and references and takes full responsibility for the content.
+\end{acknowledgments}
+
+\bibliography{refs}
+\end{document}

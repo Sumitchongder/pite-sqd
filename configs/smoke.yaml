@@ -1,0 +1,27 @@
+# Minutes-scale end-to-end check (laptop or HPC test partition). Not a result.
+name: smoke
+output_dir: results
+cache_dir: data
+system:
+  kind: hubbard
+  name: hubbard6_chain_smoke
+  norb: 6
+  nelec: [3, 3]
+  U: 4.0
+  periodic: false
+  sample_basis: site
+bench:
+  shots: [30, 100, 300, 1000]
+  select_seeds: 2
+  eval_seeds: 3
+  targets_mha: [10.0, 1.6]
+  primary_target_mha: 1.6
+  families:
+    LUCJ:
+      - {kind: lucj, n_reps: 1, pairs: all}
+    SKQD:
+      - {kind: skqd, base: hf, krylov_dim: [2, 4], dt_units: 1}
+    PITE:
+      - {kind: pite, base: hf, steps: [1, 2], x_units: [1, 2], centre: ccsd}
+    Ground:
+      - {kind: ground}

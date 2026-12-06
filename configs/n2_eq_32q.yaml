@@ -1,0 +1,33 @@
+# N2 at 1.10 A, cc-pVDZ, (10e, 16o): 32 qubits, FCI dimension 19,079,424. Scale point with a reduced grid (needs ~64 GB RAM).
+# Pre-registered kill test (fixed 2026-12-06 before the full runs; only 12- and 16-qubit pilots preceded it): PITE passes on this
+# system if shots(LUCJ)/shots(PITE) >= 1.5 at 1.6 mHa on the evaluation seeds.
+# PITE-centre is an ablation (centre = HF, MP2 or the exact energy as an oracle); it is
+# not part of the kill test. ITE-ideal and Ground are idealised references.
+name: n2_eq_32q
+output_dir: results
+cache_dir: data
+system:
+  kind: molecule
+  name: n2_eq_32q
+  atom: "N 0 0 0; N 0 0 1.10"
+  basis: cc-pvdz
+  norb: 16
+  nelec: [5, 5]
+bench:
+  shots: [100, 316, 1000, 3162, 10000, 31623, 100000]
+  select_seeds: 2
+  eval_seeds: 5
+  targets_mha: [10.0, 5.0, 1.6]
+  primary_target_mha: 1.6
+  kill_candidate: PITE
+  kill_baseline: LUCJ
+  kill_threshold: 1.5
+  families:
+    LUCJ:
+      - {kind: lucj, n_reps: [1, 2], pairs: heavy-hex, optimize: [false, true]}
+    SKQD:
+      - {kind: skqd, base: hf, krylov_dim: [4, 8], dt_units: [1, 2]}
+    PITE:
+      - {kind: pite, base: [hf, lucj], n_reps: 1, pairs: heavy-hex, steps: 1, x_units: [0.5, 1, 2], centre: ccsd}
+    Ground:
+      - {kind: ground}

@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "pite-sqd: imaginary-time-filtered sampling for sample-based quantum diagonalization"
+authors:
+  - family-names: Chongder
+    given-names: Sumit Tapas
+    affiliation: "Department of Computer Science & Engineering and Department of Physics, Indian Institute of Technology Jodhpur"
+version: 0.1.0
+date-released: 2026-12-06
+license: Apache-2.0
+repository-code: "https://github.com/Sumitchongder/pite-sqd"
+keywords: [quantum computing, sample-based quantum diagonalization, SQD, probabilistic imaginary-time evolution, PITE, LUCJ, SKQD, quantum chemistry]

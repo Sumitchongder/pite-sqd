@@ -1,0 +1,32 @@
+# Pilot used to validate the pipeline (weeks 1-2); the 16-qubit subspace saturates quickly, so the paper uses 20-32 qubits.
+# N2 at 1.10 A (near equilibrium), 6-31G, (10e, 8o) active space: 16 qubits, weakly correlated.
+name: n2_eq_16q
+output_dir: results
+cache_dir: data
+system:
+  kind: molecule
+  name: n2_eq_16q
+  atom: "N 0 0 0; N 0 0 1.10"
+  basis: 6-31g
+  norb: 8
+  nelec: [5, 5]
+bench:
+  shots: [100, 316, 1000, 3162, 10000, 31623, 100000]
+  select_seeds: 3
+  eval_seeds: 10
+  targets_mha: [10.0, 5.0, 1.6, 1.0]
+  primary_target_mha: 1.6
+  kill_candidate: PITE
+  kill_baseline: LUCJ
+  kill_threshold: 1.5
+  families:
+    LUCJ:
+      - {kind: lucj, n_reps: [1, 2], pairs: [heavy-hex, all]}
+    SKQD:
+      - {kind: skqd, base: hf, krylov_dim: [2, 4, 8], dt_units: [0.5, 1, 2, 4]}
+    PITE:
+      - {kind: pite, base: [hf, lucj], n_reps: 1, pairs: heavy-hex, steps: [1, 2], x_units: [0.5, 1, 2, 4], centre: ccsd}
+    ITE-ideal:
+      - {kind: ite, base: hf, steps: 1, x_units: [0.5, 1, 2, 4, 8]}
+    Ground:
+      - {kind: ground}
