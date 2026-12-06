@@ -9,6 +9,7 @@
 #SBATCH --output=logs/setup_%j.log
 # One-time: virtual environment in /scratch/data/$USER/venvs/pitesqd. Needs internet from the compute node.
 set -euo pipefail
+export PITESQD_SETUP=1
 source "${REPO_DIR:-/scratch/data/${USER}/pite-sqd}/hpc/env.sh"
 if ! curl -fsS --max-time 15 -o /dev/null https://pypi.org/simple/; then
   echo "ERROR: this compute node cannot reach pypi.org. Ask the HPC admins how packages should be installed."

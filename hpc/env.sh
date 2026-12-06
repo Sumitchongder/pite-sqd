@@ -20,6 +20,9 @@ module load "${PY_MODULE}" || { echo "ERROR: could not load module ${PY_MODULE} 
 if [ -f "${VENV_DIR}/bin/activate" ]; then
   # shellcheck disable=SC1091
   source "${VENV_DIR}/bin/activate"
+elif [ -z "${PITESQD_SETUP:-}" ]; then
+  echo "ERROR: ${VENV_DIR} does not exist yet. Run (and wait for) sbatch hpc/00_setup_env.sbatch first."
+  exit 1
 fi
 cd "${REPO_DIR}" || { echo "ERROR: REPO_DIR ${REPO_DIR} not found"; exit 1; }
 mkdir -p logs data results

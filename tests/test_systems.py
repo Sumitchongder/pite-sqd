@@ -32,3 +32,17 @@ def test_save_load(tmp_path, hub4):
     hub4.save(p)
     s = System.load(p)
     assert s.nelec == hub4.nelec and np.allclose(s.fci_vec, hub4.fci_vec) and np.allclose(s.mo_to_sample, hub4.mo_to_sample)
+
+
+def test_hubbard_cheap_operator_and_lanczos(monkeypatch):
+    import ffsim
+
+    import pitesqd.systems as S
+
+    a = build_system(SystemConfig(kind="hubbard", name="a", norb=6, nelec=[3, 3], U=4.0))
+    dense_cheap = a.linear_operator() @ np.eye(a.dim)
+    dense_full = ffsim.linear_operator(a.hamiltonian(), a.norb, a.nelec) @ np.eye(a.dim)
+    assert np.abs(dense_cheap - dense_full).max() < 1e-12
+    monkeypatch.setattr(S, "LANCZOS_DIM", 10)
+    b = build_system(SystemConfig(kind="hubbard", name="b", norb=6, nelec=[3, 3], U=4.0))
+    assert abs(b.fci_energy - a.fci_energy) < 1e-9 and abs(abs(b.fci_vec @ a.fci_vec) - 1) < 1e-8

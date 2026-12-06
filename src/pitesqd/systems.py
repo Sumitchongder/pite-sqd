@@ -81,6 +81,10 @@ class System:
         return ffsim.MolecularHamiltonian(self.h1, self.eri, self.ecore)
 
     def linear_operator(self):
+        if self.meta.get("kind") == "hubbard" and self.meta.get("sample_basis") == "site":
+            # on-site interaction only: the diagonal-Coulomb operator avoids PySCF's
+            # norb^2 x dim intermediate and keeps 28-qubit rings within a few GB per worker
+            return _diag_coulomb_operator(self.h1, self.eri, self.norb, self.nelec, self.ecore)
         return ffsim.linear_operator(self.hamiltonian(), self.norb, self.nelec)
 
     def hf_state(self) -> np.ndarray:
@@ -113,6 +117,26 @@ class System:
 # ---------------------------------------------------------------------------
 # builders
 # ---------------------------------------------------------------------------
+LANCZOS_DIM = 1_000_000  # above this, Hubbard ground states come from Lanczos on the cheap operator
+
+
+def _diag_coulomb_operator(h1: np.ndarray, eri: np.ndarray, norb: int, nelec: tuple[int, int], ecore: float):
+    """``sum T a+a + sum_i U_i n_ia n_ib`` as an ffsim diagonal-Coulomb linear operator."""
+    V = np.zeros((2, norb, norb))
+    V[1] = np.diag([eri[i, i, i, i] for i in range(norb)])  # opposite-spin block
+    return ffsim.linear_operator(ffsim.DiagonalCoulombHamiltonian(h1, V, ecore), norb, nelec)
+
+
+def _lanczos_ground_state(op, v0: np.ndarray) -> tuple[float, np.ndarray]:
+    from scipy.sparse.linalg import eigsh
+
+    w, v = eigsh(op, k=1, which="SA", v0=v0, tol=1e-12, ncv=40, maxiter=5000)
+    vec = v[:, 0]
+    k = int(np.argmax(np.abs(vec)))
+    vec = (vec * np.conj(vec[k]) / abs(vec[k])).real
+    return float(w[0]), vec / np.linalg.norm(vec)
+
+
 def _fci(h1: np.ndarray, eri: np.ndarray, norb: int, nelec: tuple[int, int], ecore: float) -> tuple[float, np.ndarray]:
     solver = fci.direct_spin1.FCI()
     solver.conv_tol = 1e-12
@@ -209,7 +233,14 @@ def build_hubbard(cfg: SystemConfig) -> System:
         h1_s, eri_s, rot = h1, eri, C
     else:
         h1_s, eri_s, rot = h1_mo, eri_mo, None
-    e_fci, vec = _fci(h1_s, eri_s, L, nelec, 0.0)
+    from pyscf.fci import cistring
+
+    dim = cistring.num_strings(L, nelec[0]) * cistring.num_strings(L, nelec[1])
+    if basis == "site" and dim > LANCZOS_DIM:
+        hf = ffsim.apply_orbital_rotation(ffsim.hartree_fock_state(L, nelec), rot, L, nelec).real
+        e_fci, vec = _lanczos_ground_state(_diag_coulomb_operator(h1_s, eri_s, L, nelec, 0.0), hf)
+    else:
+        e_fci, vec = _fci(h1_s, eri_s, L, nelec, 0.0)
     return System(
         name=cfg.name, norb=L, nelec=nelec, h1=h1_s, eri=eri_s, ecore=0.0, h1_mo=h1_mo, eri_mo=eri_mo,
         mo_to_sample=rot, hf_energy=float(mf.e_tot), mp2_energy=e_mp2, ccsd_energy=e_cc, ccsd_converged=conv,
