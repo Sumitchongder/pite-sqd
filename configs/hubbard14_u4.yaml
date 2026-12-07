@@ -16,7 +16,9 @@ system:
   periodic: true
   sample_basis: site
 bench:
-  shots: [100, 316, 1000, 3162, 10000, 31623, 100000, 316228, 1000000]
+  # Budgets capped at 1e5 on 2026-12-07 (resource limit, documented in docs/research_plan.md): with budgets up to
+  # 1e6 the four LUCJ settings had not finished after 17 h on 4 workers (SQD subspaces of ~1e7 configurations).
+  shots: [100, 316, 1000, 3162, 10000, 31623, 100000]
   select_seeds: 3
   eval_seeds: 10
   targets_mha: [10.0, 5.0, 1.6, 1.0]

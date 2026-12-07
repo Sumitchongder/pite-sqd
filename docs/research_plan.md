@@ -85,4 +85,11 @@ subspace saturates quickly, so the hardware part tests noise robustness, not sca
 * CCSD may not converge for stretched geometries; LUCJ then uses MP2 amplitudes (reported).
 
 ## Changes after 2026-12-06
-(none yet)
+* 2026-12-07, hubbard14_u4 (28 qubits): shot budgets capped at 1e5 (as for n2_eq_32q). With budgets up to 1e6
+  the first four settings (LUCJ, whose samples fill SQD subspaces of ~1e7 configurations at 1e6 shots) had not
+  finished after 17 h, which would not fit the 5-day partition limit. Decided before any 28-qubit result existed.
+* 2026-12-07, 28- and 32-qubit systems: the lower spectral bound uses the known ground energy (padded by 5% of
+  the width) instead of a second Lanczos run, to save hours of single-node time; it only rescales the SKQD
+  time step dt = c pi / W by a few percent. The 20- and 24-qubit runs are unchanged.
+* CCSD did not converge for hubbard14_u4; as pre-specified, LUCJ uses MP2 amplitudes and the PITE centre uses
+  the MP2 energy for this system.
