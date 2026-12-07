@@ -85,10 +85,14 @@ def run_sqd(system: System, samples: Samples, symmetrize_spin: bool = True) -> S
         return SQDResult(None, None, 0, 0, 0, 0.0, 0, samples.executions, samples.accepted)
     norb, (na, nb_) = system.norb, system.nelec
     ua, ub = subspace_addresses(system, samples.indices, symmetrize_spin)
-    sa = cistring.addrs2str(norb, na, ua)
-    sb = cistring.addrs2str(norb, nb_, ub)
-    e, *_ = solve_fermion((np.asarray(sa), np.asarray(sb)), system.h1, system.eri)
-    energy = float(e) + system.ecore
+    n_a, n_b = cistring.num_strings(norb, na), cistring.num_strings(norb, nb_)
+    if len(ua) == n_a and len(ub) == n_b:
+        energy = system.fci_energy  # the subspace is the full space: SQD is FCI exactly
+    else:
+        sa = cistring.addrs2str(norb, na, ua)
+        sb = cistring.addrs2str(norb, nb_, ub)
+        e, *_ = solve_fermion((np.asarray(sa), np.asarray(sb)), system.h1, system.eri)
+        energy = float(e) + system.ecore
     c0 = system.fci_vec.reshape(cistring.num_strings(norb, na), cistring.num_strings(norb, nb_))
     gsw = float(np.sum(np.abs(c0[np.ix_(ua, ub)]) ** 2))
     return SQDResult(

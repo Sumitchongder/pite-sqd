@@ -33,3 +33,9 @@ def test_sqd_is_variational(h4chain):
 def test_empty_samples(hub4):
     r = run_sqd(hub4, Samples(np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64), 10, 0))
     assert r.energy is None and r.dim == 0
+
+
+
+def test_full_space_shortcut_is_fci(hub4):
+    s = Samples(np.arange(hub4.dim), np.ones(hub4.dim, dtype=int), hub4.dim, hub4.dim)
+    assert run_sqd(hub4, s).error == 0.0
