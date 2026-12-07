@@ -93,3 +93,12 @@ subspace saturates quickly, so the hardware part tests noise robustness, not sca
   time step dt = c pi / W by a few percent. The 20- and 24-qubit runs are unchanged.
 * CCSD did not converge for hubbard14_u4; as pre-specified, LUCJ uses MP2 amplitudes and the PITE centre uses
   the MP2 energy for this system.
+* 2026-12-07, Hubbard systems: SQD energies come from the exact block solver `solve_diag_coulomb`
+  (docs/methods.md) instead of `solve_fermion`. Two reasons: (1) `solve_fermion` can return the lowest
+  state of one uncoupled block of the projected Hamiltonian rather than its lowest eigenvalue, which is the
+  quantity the protocol defines as the SQD energy; (2) at 28 qubits it takes tens of minutes per
+  near-full subspace (about 10x slower than the block solver at 4e6 configurations), so hubbard14_u4 would
+  not finish within the partition limit. The hubbard14_u4 job started on 2026-12-07 was cancelled before any
+  setting had finished and rerun with the new solver; hubbard10_u4 and hubbard10_u8 are rerun with it too,
+  and `scripts/check_sqd_solver.py` reports the per-subspace differences from the first runs. Molecular
+  systems are unchanged.

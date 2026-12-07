@@ -29,9 +29,23 @@ budget.
 
 ## SQD
 Distinct sampled configurations give distinct alpha and beta strings; for `N_alpha = N_beta` their
-union is used for both spins (closed under spin flip). The subspace is the Cartesian product, solved by
-`qiskit_addon_sqd.fermion.solve_fermion`; the reported energy adds the core energy. The ground-state
-weight in the subspace is `sum |c_FCI[a, b]|^2` over the product.
+union is used for both spins (closed under spin flip). The subspace is the Cartesian product; the SQD
+energy is the lowest eigenvalue of the projected Hamiltonian P H P plus the core energy. If every string
+was sampled, the subspace is the full space and the FCI energy is returned. The ground-state weight in
+the subspace is `sum |c_FCI[a, b]|^2` over the product.
+
+* Molecules: `qiskit_addon_sqd.fermion.solve_fermion` (PySCF selected-CI Davidson).
+* Hubbard in the site basis (two-body part diagonal in the sampling basis, detected from the integrals):
+  `solve_diag_coulomb`. With C the |A| x |B| coefficient matrix, P H P C = Ta C + C Tb^T + D * C (Ta, Tb:
+  one-body hopping on the sampled strings, PySCF string signs; D: diagonal two-body energy). Only hopping
+  couples configurations, so P H P is block diagonal over pairs of connected components of the hopping
+  graphs on A and B. Each block is diagonalised exactly (dense up to dimension 1500, else ARPACK Lanczos
+  from a positive start vector, tol 1e-12); blocks are visited in order of a Gershgorin lower bound and the
+  search stops when no remaining block can be lower. Reason: `solve_fermion` starts Davidson on the single
+  lowest-diagonal configuration and, when P H P has uncoupled blocks, can return the lowest state of one
+  block only (tests/test_sqd.py shows cases off by > 0.5 Ha on sparse random Hubbard subspaces; molecular
+  subspaces agreed with dense diagonalisation to 1e-10). `scripts/check_sqd_solver.py` replays the
+  benchmark draws and reports how often this affected a Hubbard result.
 
 ## Hyper-parameter selection
 Per family and budget: lowest mean SQD energy on the selection seeds (variational, reference-free);
