@@ -45,7 +45,10 @@ the subspace is `sum |c_FCI[a, b]|^2` over the product.
   lowest-diagonal configuration and, when P H P has uncoupled blocks, can return the lowest state of one
   block only (tests/test_sqd.py shows cases off by > 0.5 Ha on sparse random Hubbard subspaces; molecular
   subspaces agreed with dense diagonalisation to 1e-10). `scripts/check_sqd_solver.py` replays the
-  benchmark draws and reports how often this affected a Hubbard result.
+  benchmark draws: for Hubbard it compares `solve_fermion` with the block solver; for molecules it compares
+  the stored energies (runs.csv) with `solve_selected_ci_lanczos` (same selected-CI sigma vector; dense up
+  to dimension 1500, else Lanczos from a dense start vector). Replayed subspaces are matched to runs.csv by
+  dimension, string count, distinct-sample count and ground-state weight; mismatches are excluded and counted.
 
 ## Hyper-parameter selection
 Per family and budget: lowest mean SQD energy on the selection seeds (variational, reference-free);

@@ -117,3 +117,24 @@ def test_hubbard_site_basis_uses_block_solver():
     for shots in (20, 200, 2000):
         r = run_sqd(s, draw(o, shots, np.random.default_rng(shots)))
         assert r.error >= -1e-9
+
+
+def test_selected_ci_lanczos_matches_dense():
+    """Reference solver for molecules: dense path and Lanczos path against dense diagonalisation (H8, STO-3G)."""
+    from types import SimpleNamespace
+
+    from pyscf import ao2mo, gto, scf
+
+    from pitesqd.sqd import solve_selected_ci_lanczos
+
+    mol = gto.M(atom="; ".join(f"H 0 0 {0.9 * i}" for i in range(8)), basis="sto-3g", verbose=0)
+    mf = scf.RHF(mol).run()
+    C = mf.mo_coeff
+    h1, eri = C.T @ mf.get_hcore() @ C, ao2mo.restore(1, ao2mo.full(mol, C), 8)
+    H, n, m = _dense_h(h1, eri, 8, (4, 4))
+    s = SimpleNamespace(norb=8, nelec=(4, 4), h1=h1, eri=eri)
+    rng = np.random.default_rng(4)
+    for k in (5, 20, 45, 62):  # 62^2 > DENSE_MAX: Lanczos path
+        ua, ub = np.sort(rng.choice(n, k, replace=False)), np.sort(rng.choice(m, k, replace=False))
+        idx = (ua[:, None] * m + ub[None, :]).ravel()
+        assert abs(solve_selected_ci_lanczos(s, ua, ub) - np.linalg.eigvalsh(H[np.ix_(idx, idx)])[0]) < 1e-8

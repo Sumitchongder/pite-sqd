@@ -21,7 +21,8 @@ from dataclasses import dataclass
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
-from pyscf.fci import cistring
+from pyscf import ao2mo
+from pyscf.fci import cistring, direct_spin1, selected_ci
 from qiskit_addon_sqd.fermion import solve_fermion
 from scipy.sparse import csgraph
 
@@ -181,6 +182,40 @@ def solve_diag_coulomb(system: System, ua: np.ndarray, ub: np.ndarray, V: np.nda
         ca, cb = comps_a[i], comps_b[j]
         best = min(best, _block_lowest(Ta[ca][:, ca], Tb[cb][:, cb], D[np.ix_(ca, cb)], tol))
     return best
+
+
+# ---------------------------------------------------------------------------
+# reference solver for any Hamiltonian (used to check molecular results)
+# ---------------------------------------------------------------------------
+def solve_selected_ci_lanczos(system: System, ua: np.ndarray, ub: np.ndarray, tol: float = 1e-12) -> float:
+    """Lowest eigenvalue of P H P using PySCF's selected-CI sigma vector (the operator of ``solve_fermion``).
+
+    Dense diagonalisation up to ``DENSE_MAX``, otherwise ARPACK Lanczos from a dense start vector with weight on
+    every configuration, so that blocks of P H P that are not coupled to the lowest-diagonal configuration
+    (e.g. other point-group irreps, or strings more than a double excitation away from all others) are
+    included. Slower than ``solve_fermion``; used by ``scripts/check_sqd_solver.py``.
+    """
+    norb, nelec = system.norb, tuple(system.nelec)
+    strs = (np.asarray(cistring.addrs2str(norb, nelec[0], ua)), np.asarray(cistring.addrs2str(norb, nelec[1], ub)))
+    myci = selected_ci.SelectedCI()
+    myci.verbose = 0
+    h2e = ao2mo.restore(1, direct_spin1.absorb_h1e(system.h1, system.eri, norb, nelec, 0.5), norb)
+    link = selected_ci._all_linkstr_index(strs, norb, nelec)
+    hdiag = np.asarray(myci.make_hdiag(system.h1, system.eri, strs, norb, nelec, compress=True)).ravel()
+    shape = (len(ua), len(ub))
+
+    def matvec(x):
+        x = np.ascontiguousarray(np.ravel(x), dtype=float)
+        return np.asarray(myci.contract_2e(h2e, selected_ci._as_SCIvector(x.reshape(shape), strs), norb, nelec, link)).ravel()
+
+    dim = hdiag.size
+    if dim <= DENSE_MAX:
+        M = np.column_stack([matvec(c) for c in np.eye(dim)])
+        return float(np.linalg.eigvalsh(0.5 * (M + M.T))[0])
+    v0 = np.random.default_rng(12345).uniform(0.5, 1.0, dim) / (1.0 + hdiag - hdiag.min())
+    op = spla.LinearOperator((dim, dim), matvec=matvec, dtype=float)
+    e = spla.eigsh(op, k=1, which="SA", v0=v0 / np.linalg.norm(v0), tol=tol, ncv=30, maxiter=5000, return_eigenvectors=False)
+    return float(e[0])
 
 
 def _diag_v(system: System) -> np.ndarray | None:
