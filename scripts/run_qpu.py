@@ -7,6 +7,7 @@ Examples
   python scripts/run_qpu.py --mode simulate                   # Aer + FakeFez noise model
   python scripts/run_qpu.py --mode qpu --backend ibm_fez --shots 10000 --max-seconds 300
   python scripts/run_qpu.py --mode qpu --resume results/qpu/<dir>   # fetch a submitted job
+  python scripts/run_qpu.py --reanalyse results/qpu/<dir>            # re-analyse stored counts only
   python scripts/run_qpu.py --params results/hubbard6_u4/hw_params.json ...   # pre-registered sampler settings
 """
 
@@ -29,8 +30,15 @@ def main() -> None:
     ap.add_argument("--randomizations", type=int, default=None)
     ap.add_argument("--params", default=None, help="JSON with lucj/skqd/pite settings (from select_hw_params.py)")
     ap.add_argument("--resume", default=None)
+    ap.add_argument("--reanalyse", default=None, help="analyse stored counts in results/qpu/<dir> again (no QPU, no IBM login)")
     a = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    if a.reanalyse:
+        from pitesqd.hardware import reanalyse
+
+        out = reanalyse(a.reanalyse)
+        print((out / "REPORT_QPU.md").read_text())
+        return
     cfg = HWConfig(mode=a.mode, backend=a.backend)
     if a.params:
         p = json.load(open(a.params))

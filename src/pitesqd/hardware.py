@@ -184,6 +184,30 @@ def run(cfg: HWConfig, resume: str | None = None) -> Path:
     return out
 
 
+def reanalyse(out: str | Path) -> Path:
+    """Analyse stored counts (raw.json) again with the current SQD code; no circuits, no IBM access.
+
+    The previous summary.json / REPORT_QPU.md are kept as *_solver1.* the first time this is run.
+    """
+    import shutil
+
+    out = Path(out)
+    cfg = HWConfig(**json.loads((out / "config.json").read_text()))
+    exp = load_config(cfg.system_config)
+    system = load_or_build(exp.system, exp.cache_dir)
+    for name in ("summary.json", "REPORT_QPU.md"):
+        old = out / name
+        keep = out / name.replace(".", "_solver1.", 1)
+        if old.exists() and not keep.exists():
+            shutil.copy2(old, keep)
+    raw = json.loads((out / "raw.json").read_text())
+    summary = analyse(out, system, cfg)
+    summary.update(meta=raw["meta"], params=raw["params"], resources=raw["resources"])
+    (out / "summary.json").write_text(json.dumps(summary, indent=1, default=float))
+    write_report(out, summary, system)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # analysis
 # ---------------------------------------------------------------------------
