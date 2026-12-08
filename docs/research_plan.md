@@ -102,3 +102,12 @@ subspace saturates quickly, so the hardware part tests noise robustness, not sca
   setting had finished and rerun with the new solver; hubbard10_u4 and hubbard10_u8 are rerun with it too,
   and `scripts/check_sqd_solver.py` reports the per-subspace differences from the first runs. Molecular
   systems are unchanged.
+* 2026-12-08, all systems, shots-to-target: the pre-registered log-log interpolation did not say what to do
+  with an error of exactly zero (the whole space sampled; returned exactly since the full-space shortcut) or a
+  tiny negative one (solver round-off); the code then returned the next grid budget, a step instead of an
+  interpolation. Found when LUCJ on hubbard10_u4 moved from 3.2e3 to exactly 1e4 shots after the rerun
+  (kill ratio 0.505 -> 1.56) although no LUCJ subspace at or above 1e3 shots had changed by more than 1 uHa (scripts/check_sqd_solver.py).
+  Errors are now floored at 1e-9 Ha (PySCF's selected-CI convergence tolerance) before interpolating, for
+  every system (benchmark.json recomputed from runs.csv with `pitesqd summary`; no SQD rerun).
+  `scripts/s2t_sensitivity.py` reports the kill ratio for floors 1e-12 and 1e-6 Ha, for linear-in-error
+  interpolation and for no interpolation (first grid budget), and the paper reports this table.

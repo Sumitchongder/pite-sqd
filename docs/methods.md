@@ -53,7 +53,9 @@ the subspace is `sum |c_FCI[a, b]|^2` over the product.
 ## Hyper-parameter selection
 Per family and budget: lowest mean SQD energy on the selection seeds (variational, reference-free);
 then evaluation on fresh seeds. Shots to a target error: log-log interpolation on the monotone
-(running-minimum) envelope of the mean evaluation error.
+(running-minimum) envelope of the mean evaluation error, with errors floored at 1e-9 Ha (an exactly-zero
+error, when the whole space was sampled, has no logarithm). `scripts/s2t_sensitivity.py` repeats the
+kill-test numbers with other floors, linear-in-error interpolation and no interpolation.
 
 ## Circuits (Hubbard, site basis)
 `T = W diag(eps) W^T`; `exp(-i th K) = R(W) exp(-i th sum eps n) R(W)^dag` with ffsim orbital

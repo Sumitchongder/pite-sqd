@@ -181,19 +181,34 @@ def run_benchmark(system: System, cfg: BenchConfig, outdir: str | Path, workers:
 # ---------------------------------------------------------------------------
 # analysis
 # ---------------------------------------------------------------------------
-def shots_to_target(shots: list[int], err: list[float], eps: float) -> float:
-    """Interpolated budget at which the monotone envelope of the error reaches ``eps``."""
-    env = np.minimum.accumulate(np.asarray(err, dtype=float))
+ERR_FLOOR = 1e-9  # Ha; SQD errors below this (solver tolerance; exactly 0 when the full space is sampled) are set to it
+
+
+def shots_to_target(shots: list[int], err: list[float], eps: float, floor: float = ERR_FLOOR, rule: str = "loglog") -> float:
+    """Budget at which the monotone (running-minimum) envelope of the error first reaches ``eps``.
+
+    ``rule="loglog"`` (pre-registered): interpolate log(error) linearly in log(shots) between the two grid
+    budgets that bracket the crossing. Errors are floored at ``floor`` first: without a floor, an error of
+    exactly zero (the whole space sampled) or a tiny negative one (solver round-off) has no logarithm.
+    ``rule="loglin"`` interpolates the error linearly in log(shots); ``rule="grid"`` returns the first grid
+    budget that reaches ``eps``. The last two are used only for the sensitivity analysis.
+    """
+    env = np.maximum(np.minimum.accumulate(np.asarray(err, dtype=float)), floor)
     s = np.asarray(shots, dtype=float)
     if env[0] <= eps:
         return float(s[0])
     for i in range(1, len(s)):
         if env[i] <= eps:
-            if env[i] <= 0 or env[i - 1] <= 0:
+            if rule == "grid" or not math.isfinite(env[i - 1]):
                 return float(s[i])
             x0, x1 = math.log(s[i - 1]), math.log(s[i])
-            y0, y1 = math.log(env[i - 1]), math.log(max(env[i], 1e-300))
-            frac = (math.log(eps) - y0) / (y1 - y0)
+            if rule == "loglog":
+                y0, y1 = math.log(env[i - 1]), math.log(env[i])
+                frac = (math.log(eps) - y0) / (y1 - y0)
+            elif rule == "loglin":
+                frac = (eps - env[i - 1]) / (env[i] - env[i - 1])
+            else:
+                raise ValueError(f"unknown rule {rule!r}")
             return float(math.exp(x0 + frac * (x1 - x0)))
     return math.inf
 
@@ -248,6 +263,29 @@ def summarize(system: System, cfg: BenchConfig, rows: list[dict], metas: list[di
                     mp2_energy=system.mp2_energy, fci_energy=system.fci_energy, meta=system.meta),
         config=asdict(cfg), selection=selection, curves=curves, shots_to_target=s2t, kill_test=kill,
     )
+
+
+def resummarize(system: System, cfg: BenchConfig, outdir: str | Path) -> dict:
+    """Recompute benchmark.json from runs.csv and samplers.json (no SQD is rerun)."""
+    outdir = Path(outdir)
+    ints = {"shots", "seed", "dim", "n_alpha", "n_beta", "distinct", "executions", "accepted"}
+    rows = []
+    with (outdir / "runs.csv").open() as f:
+        for r in csv.DictReader(f):
+            d = dict(r)
+            for k in ints:
+                d[k] = int(d[k])
+            for k in ("energy", "error"):
+                d[k] = None if d[k] in ("", "None") else float(d[k])
+            d["gs_weight"] = float(d["gs_weight"])
+            rows.append(d)
+    metas = json.loads((outdir / "samplers.json").read_text())
+    old = json.loads((outdir / "benchmark.json").read_text()) if (outdir / "benchmark.json").exists() else {}
+    result = summarize(system, cfg, rows, metas)
+    if "spectrum" in old:
+        result["spectrum"] = old["spectrum"]
+    (outdir / "benchmark.json").write_text(json.dumps(result, indent=1, default=_default))
+    return result
 
 
 def _write_csv(rows: list[dict], path: Path) -> None:

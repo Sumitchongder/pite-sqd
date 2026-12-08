@@ -16,6 +16,17 @@ def test_shots_to_target():
     assert shots_to_target([10, 100, 1000], [1.0, 0.05, 0.2], 0.1) < 100  # monotone envelope
 
 
+def test_shots_to_target_zero_error_is_floored():
+    """An exactly-zero error (full space sampled) must not turn the interpolation into a step to the next budget."""
+    shots, eps = [1000, 3162, 10000], 1.6e-3
+    with_zero = shots_to_target(shots, [5e-3, 1.7e-3, 0.0], eps)
+    with_roundoff = shots_to_target(shots, [5e-3, 1.7e-3, 1e-9], eps)
+    assert math.isclose(with_zero, with_roundoff) and 3162 < with_zero < 3400
+    assert shots_to_target(shots, [5e-3, 1.7e-3, -1e-12], eps) == with_zero  # round-off below FCI
+    assert shots_to_target(shots, [5e-3, 1.7e-3, 0.0], eps, rule="grid") == 10000
+    assert 3162 < shots_to_target(shots, [5e-3, 1.7e-3, 0.0], eps, rule="loglin") < 10000
+
+
 def test_run_benchmark_small(hub4, tmp_path):
     cfg = BenchConfig(shots=[20, 60], select_seeds=1, eval_seeds=2, targets_mha=[10.0], primary_target_mha=10.0,
                       families={"LUCJ": [{"kind": "lucj", "n_reps": 1, "pairs": "all"}],

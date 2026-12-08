@@ -1,4 +1,4 @@
-"""Command-line interface: ``pitesqd {system,bench,report,all} CONFIG``."""
+"""Command-line interface: ``pitesqd {system,bench,summary,report,all} CONFIG``."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import sys
 import time
 from importlib.metadata import version
 
-from .benchmark import run_benchmark
+from .benchmark import resummarize, run_benchmark
 from .config import load_config
 from .report import make_figures, write_report
 from .systems import load_or_build
@@ -37,7 +37,7 @@ def provenance() -> dict:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="pitesqd")
-    ap.add_argument("command", choices=["system", "bench", "report", "all"])
+    ap.add_argument("command", choices=["system", "bench", "summary", "report", "all"])
     ap.add_argument("config")
     ap.add_argument("--set", nargs="*", default=[], help="overrides, e.g. bench.eval_seeds=3")
     ap.add_argument("--workers", type=int, default=None)
@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config(a.config, a.set)
     out = cfg.outdir
     out.mkdir(parents=True, exist_ok=True)
-    if a.command in ("system", "bench", "all"):
+    if a.command in ("system", "bench", "summary", "all"):
         system = load_or_build(cfg.system, cfg.cache_dir)
         print(f"{system.name}: {system.nqubits} qubits, dim {system.dim}, E_HF={system.hf_energy:.6f}, "
               f"E_CCSD={system.ccsd_energy}, E_FCI={system.fci_energy:.6f}")
@@ -56,7 +56,11 @@ def main(argv: list[str] | None = None) -> int:
         res = run_benchmark(system, cfg.bench, out, workers=a.workers)
         if res.get("kill_test"):
             print("kill test:", json.dumps(res["kill_test"]))
-    if a.command in ("report", "bench", "all"):
+    if a.command == "summary":  # recompute benchmark.json from runs.csv with the current analysis code
+        res = resummarize(system, cfg.bench, out)
+        if res.get("kill_test"):
+            print("kill test:", json.dumps(res["kill_test"]))
+    if a.command in ("report", "bench", "summary", "all"):
         make_figures(out)
         print(write_report(out))
     return 0
