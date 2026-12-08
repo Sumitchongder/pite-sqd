@@ -93,11 +93,11 @@ Two features of the setting limit what these numbers mean. First, on the 20-qubi
 \subsection{N$_2$ bond scan}
 Table~\ref{tab:scan} and Fig.~\ref{fig:scan} extend N$_2$ to six bond lengths. LUCJ needs fewer executions than PITE only at 1.10~\AA; from 1.30~\AA\ on PITE needs fewer, by factors of 4.86 (1.30~\AA), 1.63 and 1.53 (1.50 and 1.70~\AA, intervals reaching down to 1.26), 4.25 (2.00~\AA) and 11.3 (2.40~\AA). The trend is not monotonic. The number of executions PITE needs changes smoothly with $R$ (from $2.5\times10^4$ to $8.3\times10^4$), whereas LUCJ jumps from $1.6\times10^4$ at 1.10~\AA\ to $1.3\times10^5$ at 1.30~\AA\ and to $9.4\times10^5$ at 2.40~\AA; the ratio follows LUCJ. Of the hypotheses fixed before the scan, H1 (the ratio grows with $R$) holds only loosely (Spearman $\rho=0.60$, $n=6$), H2 (the ratio tracks the quality of the CCSD-based LUCJ state) is not supported ($\rho=0.30$ with $|E_\mathrm{CCSD}-E_0|$ over the five geometries where CCSD converged, and $\rho=-0.43$ with the ground-state overlap of the selected LUCJ setting), and H3 (SKQD needs fewer executions than PITE at every $R$) holds, with SKQD/PITE intervals between 0.38 and 0.72.
 
-\begin{table}[t]
+\begin{table*}[t]
 \caption{N$_2$ bond scan (24 qubits): executions to 1.6~mHa, CCSD error (mHa) and shot ratios with 95\% CIs. $^a$CCSD not converged (MP2 amplitudes used).}
 \label{tab:scan}
-\resizebox{\columnwidth}{!}{\input{tables/scan.tex}}
-\end{table}
+\input{tables/scan.tex}
+\end{table*}
 
 \begin{figure*}[t]
 \includegraphics[width=\textwidth]{figures/n2_scan.pdf}
@@ -118,11 +118,11 @@ The LUCJ results show the same effect from the other side (Table~\ref{tab:lucj} 
 \label{fig:mech}
 \end{figure*}
 
-\begin{table}[t]
+\begin{table*}[t]
 \caption{Dependence on the LUCJ variants allowed in the selection (95\% CIs from 1000 bootstrap resamples, hence slightly different from Table~\ref{tab:main}). $^b$Restricted to uncompressed variants, LUCJ does not reach 1.6~mHa within $10^6$ executions; PITE does.}
 \label{tab:lucj}
-\resizebox{\columnwidth}{!}{\input{tables/lucj_variants.tex}}
-\end{table}
+\input{tables/lucj_variants.tex}
+\end{table*}
 
 \subsection{Gate cost}
 Equal executions is the right unit only if executions cost the same. They do not (Table~\ref{tab:gates}, Fig.~\ref{fig:gates}). For the molecules a single first-order Trotter step of the double-factorized Hamiltonian has 67\,000--81\,000 two-qubit gates on the heavy-hex model and the ancilla-coupled step 117\,000--141\,000, against 1\,080--5\,585 for the selected LUCJ circuits. Even with these lower bounds, PITE needs 10--68 times more executions $\times$ two-qubit gates than LUCJ to reach 1.6~mHa on the molecules (LUCJ/PITE 0.015--0.097), including N$_2$ at 2.40~\AA, where PITE needs 11 times fewer executions. On the 20-qubit rings the gap is smaller (0.30--0.33). With cost-aware selection SKQD prefers small Krylov dimensions and is cheaper than, or on a par with, PITE everywhere (SKQD/PITE 0.33--0.99). Because the PITE and SKQD costs are lower bounds and one first-order step is far from accurate at the filter strengths used, these conclusions are conservative.
@@ -188,13 +188,13 @@ The plan, including the decision rule, was fixed on 6 December 2026, after 12- a
 \begin{table*}[t]
 \caption{Changes after the plan was fixed, in the order made. ``Before results'': no result of the affected system existed when the change was decided.}
 \label{tab:dev}
-\begin{tabular}{p{0.15\textwidth}p{0.36\textwidth}p{0.09\textwidth}p{0.28\textwidth}}
+\begin{tabular}{p{0.14\textwidth}p{0.36\textwidth}p{0.11\textwidth}p{0.27\textwidth}}
 \toprule
-Scope & Change and reason & Before results & Effect \\
+Scope & Change and reason & Before\newline results? & Effect \\
 \midrule
 28-qubit ring & Budgets capped at $10^5$ (plan: $10^6$); runs with $10^6$ did not finish within the partition limit & yes & targets not reached by $10^5$ are reported as not reached \\
 28- and 32-qubit systems & Lower spectral bound from the ground energy (padded by 5\% of the width) instead of a second Lanczos run & yes & rescales SKQD $\Delta t$ and PITE $x$ by a few percent \\
-All Hubbard systems & Block-exact solver instead of \texttt{solve\_fermion} (Sec.~\ref{sec:solver}) & no (20-qubit rings rerun) & shots-to-target tables unchanged \\
+All Hubbard systems & Block-exact solver instead of \texttt{solve\_fermion} (Sec.~\ref{sec:solver}) & no (rerun) & shots-to-target tables unchanged \\
 All systems & Errors floored at $10^{-9}$~Ha before interpolation; the plan did not specify zero errors & no & one ratio restored from 1.56 to 0.51; Table~\ref{tab:sens} \\
 N$_2$ & Bond scan with four extra geometries; hypotheses H1--H3 fixed before the runs & yes & new results only \\
 All & Mechanism and gate-cost analyses, defined before they were run & -- & reported next to, not instead of, the equal-shot results \\
@@ -206,11 +206,11 @@ All & Mechanism and gate-cost analyses, defined before they were run & -- & repo
 \section{Sensitivity to the interpolation rule}\label{app:sensitivity}
 Table~\ref{tab:sens} gives the LUCJ/PITE ratio at 1.6~mHa under the log--log rule fixed in the plan, with three error floors, with the error interpolated linearly in $\log S$, and without interpolation (first budget reaching the target). The floor does not matter. Without interpolation the half-decade grid makes ratios of 1 common; the passes for N$_2$ at 1.30, 1.50, 2.00 and 2.40~\AA\ remain, those for N$_2$ at 1.70~\AA\ and H$_2$O at equilibrium do not.
 
-\begin{table}[t]
+\begin{table*}[t]
 \caption{LUCJ/PITE ratio at 1.6~mHa under different interpolation rules.}
 \label{tab:sens}
-\resizebox{\columnwidth}{!}{\input{tables/sensitivity.tex}}
-\end{table}
+\input{tables/sensitivity.tex}
+\end{table*}
 
 \section{Solver check}\label{app:solver}
 For each system, the benchmark draws of the first runs were replayed (same settings, budgets, seeds and random streams) and each subspace was diagonalized again with an independent solver: the block-exact solver for the Hubbard rings and a Lanczos iteration with PySCF's selected-CI sigma vector from a dense start vector for the molecules. Replayed subspaces were matched to the stored ones by dimension, string count, number of distinct samples and ground-state weight. Table~\ref{tab:solver} counts the subspaces in which the stored energy was more than 1~$\mu$Ha above the reference. The independent solver was never higher than the stored energy by more than $10^{-10}$~Ha.
