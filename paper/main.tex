@@ -1,15 +1,12 @@
-% Manuscript skeleton. Introduction, methods and protocol are written; every result, number,
-% figure and the abstract are filled in only from results/*/benchmark.json and the hardware
-% summary after the HPC and QPU runs. Red \pending{} markers must all be gone before submission.
 \documentclass[aps,pra,twocolumn,superscriptaddress,nofootinbib,floatfix]{revtex4-2}
 \usepackage{amsmath,amssymb,graphicx,booktabs,xcolor,bm}
 \usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
-\newcommand{\pending}[1]{\textcolor{red}{[pending: #1]}}
 \providecommand{\ket}[1]{|#1\rangle}
+\newcommand{\mHa}{\,\mathrm{mHa}}
 
 \begin{document}
 
-\title{Imaginary-time-filtered sampling for sample-based quantum diagonalization}
+\title{Probabilistic imaginary-time evolution as a sampler for sample-based quantum diagonalization:\\ an equal-shot and gate-cost benchmark}
 
 \author{Sumit Tapas Chongder}
 \affiliation{Department of Computer Science \& Engineering, Indian Institute of Technology Jodhpur, Jodhpur 342030, India}
@@ -17,67 +14,208 @@
 \date{\today}
 
 \begin{abstract}
-\pending{written last, from the results; state the systems, the equal-shot comparison, the kill-test outcome, the hardware outcome and the limits, without claims beyond the data}
+Sample-based quantum diagonalization (SQD) diagonalizes a Hamiltonian in the subspace spanned by sampled electronic configurations, so its cost depends on how the sampled state distributes its weight. We test whether probabilistic imaginary-time evolution (PITE), whose first-order step with ancilla post-selection is a cosine filter of the Hamiltonian, is a better source of samples than a coupled-cluster-initialized local unitary cluster Jastrow (LUCJ) circuit or sample-based Krylov diagonalization (SKQD). Samplers are compared at equal numbers of circuit executions, rejected PITE shots included, on Fermi--Hubbard rings (20 and 28 qubits), N$_2$ and H$_2$O active spaces (24 qubits) and an N$_2$ active space with 32 qubits, with settings chosen on separate sample sets, bootstrap confidence intervals and a decision rule fixed before the main runs. PITE needs fewer executions than LUCJ to reach 1.6~mHa for stretched N$_2$ (ratio 4.25, 95\% CI 3.47--5.57) and, marginally, for H$_2$O at equilibrium (1.53, CI 1.32--1.82); in an N$_2$ bond scan the ratio is 0.35 at 1.10~\AA\ and 1.5--11.3 from 1.30 to 2.40~\AA. SKQD needs fewer executions than PITE on every system. The number of distinct configurations a sampler finds is predicted to within 1.3\% (median) by its string distribution, and LUCJ circuits with large ground-state overlap stall at 15--44~mHa even after $10^6$ executions. Counting two-qubit gates on a heavy-hex device model reverses the comparison with LUCJ: with lower-bound circuits, PITE needs 10--68 times more executions $\times$ gates on the molecules. On two IBM Heron processors (12-qubit Hubbard ring) the PITE ancilla accepted about half of the shots but did not flag particle-number errors, and PITE samples gave the largest errors.
 \end{abstract}
 
 \maketitle
 
 \section{Introduction}
-Sample-based quantum diagonalization (SQD)~\cite{robledo2025sqd}, closely related to quantum-selected configuration interaction (QSCI)~\cite{kanno2023qsci}, uses a quantum computer only to propose electronic configurations: computational-basis samples of a prepared state define a subspace in which the Hamiltonian is diagonalized classically. The result is variational, and configuration recovery makes it tolerant of hardware noise~\cite{robledo2025sqd}. Its accuracy at a given number of shots depends on which configurations the sampled state makes likely. Samples have been drawn from local unitary cluster Jastrow (LUCJ) circuits initialised with coupled-cluster amplitudes~\cite{motta2023lucj,robledo2025sqd}, from time-evolved states~\cite{mikkelsen2025teqsci,yu2025skqd}, from amplitude-amplified states~\cite{stockinger2026sqdaa}, from auxiliary-field circuits~\cite{agarwal2026dfsqd} and from states filtered by a tensor-network-built unitary~\cite{xu2026fsqd}. A known difficulty is that states with large ground-state overlap concentrate their weight on few configurations, so that the configurations needed for an accurate energy are rarely sampled~\cite{reinholdt2025critical,stockinger2026sqdaa}.
+Sample-based quantum diagonalization (SQD)~\cite{robledo2025sqd}, closely related to quantum-selected configuration interaction (QSCI)~\cite{kanno2023qsci}, uses a quantum computer only to propose electronic configurations: computational-basis samples of a prepared state define a subspace in which the Hamiltonian is diagonalized classically. The energy is variational, and configuration recovery makes the method tolerant of hardware noise~\cite{robledo2025sqd}. How many shots SQD needs for a given accuracy depends on which configurations the sampled state makes likely. Samples have been drawn from local unitary cluster Jastrow (LUCJ) circuits initialized with coupled-cluster amplitudes~\cite{motta2023lucj,robledo2025sqd}, from time-evolved states~\cite{mikkelsen2025teqsci,yu2025skqd}, from amplitude-amplified states~\cite{stockinger2026sqdaa}, from auxiliary-field circuits~\cite{agarwal2026dfsqd} and from states filtered by a tensor-network-built unitary~\cite{xu2026fsqd}. A known difficulty is that states with large ground-state overlap concentrate their weight on few configurations, so that configurations needed for an accurate energy are rarely sampled~\cite{reinholdt2025critical,stockinger2026sqdaa}.
 
-Probabilistic imaginary-time evolution (PITE)~\cite{kosugi2022pite,nishi2023pite} realises a non-unitary imaginary-time step with one ancilla, controlled forward and backward real-time evolution and post-selection; the ancilla outcome is a built-in success flag. It needs no parameter optimisation and, unlike quantum imaginary-time evolution (QITE)~\cite{motta2020qite}, no measurement-based reconstruction of each step. PITE is therefore a natural candidate sampler for SQD, but it is not obvious that it helps: filtering towards the ground state may concentrate the samples further, and rejected shots cost budget.
+Probabilistic imaginary-time evolution (PITE)~\cite{kosugi2022pite,nishi2023pite} realizes a non-unitary imaginary-time step with one ancilla, controlled forward and backward real-time evolution and post-selection; the ancilla outcome is a built-in success flag. It needs no variational optimization of circuit parameters and, unlike quantum imaginary-time evolution (QITE)~\cite{motta2020qite}, no measurement-based reconstruction of each step. It is therefore a natural candidate sampler for SQD, but it is not obvious that it helps: filtering towards the ground state may concentrate the samples further, rejected shots cost budget, and the ancilla-coupled evolution is a large circuit.
 
-This work asks a narrow question: \emph{at a fixed number of circuit executions, counting rejected PITE shots, do samples drawn after one or two PITE steps give a lower SQD energy than LUCJ or sample-based Krylov (SKQD) samples, and for which systems?} We fix the comparison protocol and a decision rule before the full runs, report where PITE helps and where it does not, and separate the effect of filtering from that of spreading the samples with idealised references.
-
-\pending{contribution list, written from the results}
+We ask a narrow question: \emph{at a fixed number of circuit executions, counting rejected PITE shots, do samples drawn after one or two PITE steps give a lower SQD energy than LUCJ or SKQD samples, for which systems, why, and does the answer survive counting two-qubit gates?} The contributions are:
+(i)~an equal-shot protocol with separate selection and evaluation samples, bootstrap confidence intervals and a decision rule fixed before the main runs, applied to eight systems with 20--32 qubits and a six-point N$_2$ bond scan;
+(ii)~the finding that PITE beats a coupled-cluster-initialized LUCJ sampler for stretched N$_2$ and never beats SKQD;
+(iii)~a mechanism: the number of distinct configurations a sampler finds follows from its string distribution, and ground-state fidelity of the sampled state is not what SQD rewards;
+(iv)~a gate-cost comparison that reverses the PITE--LUCJ result;
+(v)~a hardware test on two IBM processors; and
+(vi)~two methodological observations for SQD benchmarks: a Davidson solver started from one configuration can miss the lowest eigenvalue of a block-diagonal projected Hamiltonian, and interpolation rules for shots-to-target need an explicit treatment of exact (zero-error) points.
 
 \section{Methods}\label{sec:methods}
 \subsection{Systems}
-We study N$_2$ near equilibrium (1.10~\AA) and stretched (2.00~\AA) and H$_2$O at equilibrium and with both O--H bonds stretched to twice their length, in the cc-pVDZ basis with (10e,12o) and (8e,12o) active spaces (24 qubits), and the half-filled one-dimensional Fermi--Hubbard ring with 10 sites ($U/t=4$ and $8$; 20 qubits) and 14 sites ($U/t=4$; 28 qubits). A (10e,16o) N$_2$ active space (32 qubits) is a scale point. Integrals, Hartree--Fock (HF), MP2, CCSD and FCI references are computed with PySCF~\cite{sun2020pyscf}; molecules are sampled in the canonical HF orbital basis, Hubbard rings in the site basis. Smaller systems (12 and 16 qubits) are not used for the comparison because the SQD subspace, the product of the distinct sampled $\alpha$ and $\beta$ strings, reaches the full space after a few hundred shots.
+Table~\ref{tab:systems} lists the systems. Molecules use the cc-pVDZ basis with (10e,12o) active spaces for N$_2$ and (8e,12o) for H$_2$O (24 qubits) and a (10e,16o) active space for N$_2$ at 1.10~\AA\ (32 qubits); H$_2$O is studied at equilibrium ($r_\mathrm{OH}=0.958$~\AA) and with both O--H bonds doubled. The half-filled one-dimensional Fermi--Hubbard ring has 10 sites ($U/t=4$ and $8$; 20 qubits) or 14 sites ($U/t=4$; 28 qubits). Integrals and the HF, MP2, CCSD and FCI references are computed with PySCF~\cite{sun2020pyscf}; for the 28- and 32-qubit systems the ground state is computed by Lanczos iteration. Molecules are sampled in the canonical HF orbital basis and Hubbard rings in the site basis. Systems with 12 and 16 qubits were used only as pilots: their SQD subspaces reach the full space after a few hundred shots.
+
+\begin{table}[t]
+\caption{Systems. $E_0$ is the FCI energy in the active space or lattice. $^a$CCSD did not converge; as fixed in the plan, LUCJ then uses MP2 amplitudes and the PITE centre the MP2 energy.}
+\label{tab:systems}
+\resizebox{\columnwidth}{!}{\input{tables/systems.tex}}
+\end{table}
 
 \subsection{Samplers}
 All samplers act on the HF determinant $\ket{\Phi}$ or on an LUCJ state and are simulated exactly in the fixed-particle-number space with ffsim~\cite{ffsim}.
 
-\emph{LUCJ.} The LUCJ operator is initialised from CCSD amplitudes (MP2 amplitudes if CCSD does not converge)~\cite{motta2023lucj,robledo2025sqd}, with one or two layers, heavy-hex or all-to-all interaction pairs, and with or without the compressed fit of the amplitudes provided by ffsim.
+\emph{LUCJ.} The LUCJ operator is initialized from CCSD amplitudes (MP2 if CCSD does not converge)~\cite{motta2023lucj,robledo2025sqd}, with one or two layers, heavy-hex or all-to-all interaction pairs, and either directly from the double factorization of the amplitudes (``uncompressed'') or with ffsim's compressed fit of that factorization (``compressed''), eight settings in all.
 
-\emph{SKQD.} Krylov states $e^{-ik\,\Delta t\,H}\ket{\Phi}$, $k=0,\dots,d-1$, each receiving $1/d$ of the shots~\cite{yu2025skqd}, with $\Delta t=c\,\pi/W$ and $W$ the spectral width.
+\emph{SKQD.} Krylov states $e^{-ik\,\Delta t\,H}\ket{\Phi}$, $k=0,\dots,d-1$, each receive $1/d$ of the shots~\cite{yu2025skqd}; $\Delta t=c\,\pi/W$ with $W$ the spectral width, $d\in\{2,4,8\}$ and $c\in\{0.5,1,2,4\}$.
 
 \emph{PITE.} For ancilla outcome 0, one first-order PITE step applies~\cite{kosugi2022pite,nishi2023pite}
 \begin{equation}
-f(H)=\gamma\left[\cos\!\big(x(H-E)\big)-\tfrac{1}{s}\sin\!\big(x(H-E)\big)\right],\quad s=\tan\phi,\ \gamma=\sin\phi,
+f(H)=\gamma\left[\cos\!\big(x(H-E)\big)-\tfrac{1}{s}\sin\!\big(x(H-E)\big)\right],
 \end{equation}
-which equals $\cos[x(H-E_c)]$ with $E_c=E+(\phi-\pi/2)/x$. Every first-order PITE step is therefore a cosine filter, parametrised by its strength $x$ and its centre $E_c$; we set $x=c/\sigma$, with $\sigma$ the energy standard deviation of the base state, and $E_c$ to the CCSD energy (ablation: HF, MP2 and the exact energy). $K$ steps use $K$ ancillas, all post-selected on 0, and the success probability is $\lVert f(H)^K\ket{\psi}\rVert^2$. On hardware the step is the circuit $H_a\,e^{-ix(H-E_c)\otimes Z_a}\,H_a$, whose ancilla-0 branch is $\cos[x(H-E_c)]$ exactly; Trotterising $e^{-ix(H-E_c)\otimes Z_a}$ only adds a $Z_a$ factor to the diagonal rotations.
+with $s=\tan\phi$ and $\gamma=\sin\phi$,
+which equals $\cos[x(H-E_c)]$ for $E_c=E+(\phi-\pi/2)/x$. Every first-order PITE step is therefore a cosine filter with strength $x$ and centre $E_c$. We set $x=c/\sigma$ with $c\in\{0.5,1,2,4\}$ and $\sigma$ the energy standard deviation of the base state (HF or one-layer heavy-hex LUCJ), $E_c$ to the CCSD energy, and use one or two steps (16 settings). $K$ steps use $K$ ancillas, all post-selected on 0, and the acceptance probability is $\lVert f(H)^K\ket{\psi}\rVert^2$. As a circuit, the step is $H_a\,e^{-ix(H-E_c)\otimes Z_a}\,H_a$, whose ancilla-0 branch is $\cos[x(H-E_c)]$ exactly. An ablation (``PITE-centre'') sets $E_c$ to the HF, MP2 or exact energy; for the 20-qubit Hubbard rings a further family (``PITE-trotter'') replaces the exact filter by the Trotterized circuit with 1, 2 or 4 second-order steps.
 
-\emph{References.} The ideal imaginary-time filter $e^{-\tau(H-E_0)}$ (exact PITE with the exact ground energy) and samples of the exact ground state bound what a perfect filter could achieve; neither is implementable as stated.
+\emph{References.} The ideal imaginary-time filter $e^{-\tau(H-E_0)}$ (``ITE-ideal'', five strengths) and samples of the exact ground state (``Ground'') show what perfect filtering would give; neither is implementable as stated.
 
 \subsection{SQD and shot accounting}
-A budget of $S$ circuit executions is split over a sampler's circuits; a circuit with acceptance probability $p$ returns $\mathrm{Binomial}(n,p)$ configurations, so rejected PITE shots count. The subspace is the product of the distinct sampled $\alpha$ and $\beta$ strings (their union for $N_\alpha=N_\beta$), and the SQD energy is the lowest eigenvalue of the Hamiltonian projected onto it. Molecular subspaces are diagonalized with \texttt{qiskit-addon-sqd}~\cite{qiskitaddonsqd}. For the Hubbard model in the site basis only the one-body hopping couples configurations, so the projected Hamiltonian is block diagonal over pairs of connected components of the $\alpha$ and $\beta$ hopping graphs on the sampled strings; we diagonalize each block exactly (densely, or by Lanczos) and keep the lowest eigenvalue. A Davidson iteration started from a single configuration can otherwise stop at the lowest state of one block \pending{report how often this occurred in the first runs, from scripts/check\_sqd\_solver.py}. Noiseless samples have the right particle numbers, so configuration recovery is used only for hardware data.
+A budget of $S$ circuit executions is split over a sampler's circuits; a circuit with acceptance probability $p$ returns $\mathrm{Binomial}(n,p)$ configurations, so rejected PITE shots count. The subspace is the product of the distinct sampled $\alpha$ and $\beta$ strings (their union for $N_\alpha=N_\beta$), and the SQD energy is the lowest eigenvalue of the Hamiltonian projected onto it. When every string has been sampled the subspace is the full space and the energy is the FCI energy. Molecular subspaces are diagonalized with \texttt{qiskit-addon-sqd}~\cite{qiskitaddonsqd}. For the Hubbard model in the site basis only the one-body hopping couples configurations, so the projected Hamiltonian is block diagonal over pairs of connected components of the $\alpha$ and $\beta$ hopping graphs on the sampled strings; we diagonalize each block exactly (densely up to dimension 1500, otherwise with ARPACK Lanczos~\cite{lehoucq1998arpack} from a positive start vector) and keep the lowest eigenvalue. Section~\ref{sec:solver} explains why. Noiseless samples have the right particle numbers, so configuration recovery is used only for hardware data.
 
-\subsection{Protocol}
-Every sampler family has a grid of settings. For each budget, the setting with the lowest mean SQD energy on three selection sample sets is chosen; because SQD energies are variational, this uses no reference energy. The chosen setting is evaluated on ten fresh sample sets, and only these enter the reported errors. Random streams are keyed by labels, so results are reproducible. The decision rule, fixed before the full runs, is that PITE continues to the hardware stage if, on at least one of the 20--32-qubit systems, it reaches 1.6~mHa with at least 1.5 times fewer shots than LUCJ.
+\subsection{Protocol and statistics}
+Shot budgets run from $10^2$ to $10^6$ in half-decade steps ($10^5$ for the 28- and 32-qubit systems). For each sampler family and budget, the setting with the lowest mean SQD energy on three selection sample sets is chosen; SQD energies are variational, so this needs no reference energy. The chosen setting is evaluated on ten fresh sample sets (two and five for the 32-qubit system, which also has a reduced grid of 15 settings), and only these enter the reported errors. Random streams are keyed by labels, so every sample set is reproducible. The number of executions to reach a target error is interpolated linearly in $\log S$ and $\log(\text{error})$ on the running minimum of the mean evaluation error, with errors floored at $10^{-9}$~Ha (the solver tolerance; see Appendix~\ref{app:deviations}). Confidence intervals are percentile intervals from 2000 bootstrap resamples of the evaluation sets at each budget~\cite{efron1993bootstrap}; $P(\geq1.5)$ is the fraction of resamples whose ratio reaches 1.5. The decision rule, fixed before the main runs, was to continue to hardware if, on at least one of the 20--32-qubit systems, PITE reaches 1.6~mHa with at least 1.5 times fewer executions than LUCJ. The N$_2$ scan, the mechanism analysis and the gate-cost analysis were added after the main results; their hypotheses were written down before they were run (Appendix~\ref{app:deviations}).
+
+\subsection{Gate cost}
+Each sampler's circuit is transpiled to a 156-qubit heavy-hex IBM Heron device model (\texttt{FakeFez}, Qiskit~\cite{javadi2024qiskit}, optimization level 1, ffsim pre-initialization passes) and its two-qubit gates are counted. LUCJ circuits are exact. For SKQD and PITE we count \emph{lower bounds}: one first-order Trotter step per $\Delta t$ (Krylov state $k$ uses $k$ steps, so the mean cost per execution is $G_\mathrm{HF}+G_\mathrm{step}(d-1)/2$) and one ancilla-coupled Trotter step per PITE application. Molecular Hamiltonians are written in double-factorized form~\cite{motta2021lowrank} (ffsim, Cholesky threshold $10^{-3}$, 46--55 factors); each factor is an orbital rotation and a diagonal Coulomb rotation, and coupling to the ancilla only adds a $Z_a$ factor to the diagonal rotations. We checked the circuits against exact time evolution for H$_4$/STO-3G (fidelity $>0.9999$ with 32 steps, and reversed time for ancilla state $\ket{1}$). The cost-weighted comparison chooses, for each family, the single setting that minimizes (executions to target)$\times$(gates per execution) on the selection sets and evaluates it on the evaluation sets.
 
 \subsection{Hardware}
-\pending{device, job IDs, circuits, shots, two-qubit-gate counts, and the pre-registered sampler settings (frozen from the noiseless benchmark of the 12-qubit Hubbard ring before the QPU job)}
+The hardware test uses the 6-site Hubbard ring ($U/t=4$, 12 qubits, FCI dimension 400). The sampler settings were frozen from the noiseless 12-qubit benchmark at a budget of 1000 executions before the jobs: LUCJ with one layer and all-to-all pairs (uncompressed), SKQD with $d=2$ and $c=0.5$, and one PITE step with $c=1$, CCSD centre and one second-order Trotter step. Each sampler received 40\,000 executions in one Qiskit Runtime SamplerV2 job per device (\texttt{ibm\_fez} and \texttt{ibm\_kingston}, 6 December 2026; 35 and 36 s of QPU time), with gate and measurement twirling (8 randomizations) and dynamical decoupling, after transpilation at optimization level 3. The transpiled circuits have 420 (LUCJ), 36 and 288 (SKQD) and 559 (PITE) two-qubit gates. We report the fraction of shots with the correct particle numbers, the PITE acceptance, and the SQD error with strict post-selection on the particle numbers as a function of executions, averaged over 20 random subsamples of the shots.
 
 \section{Results}
-\pending{energy error versus circuit executions per sampler and system; ground-state weight captured versus subspace size; PITE success probability versus gain; kill-test table; filter-strength and centre ablations; Trotter-step dependence}
+\subsection{Equal-shot comparison}
+Table~\ref{tab:main} and Fig.~\ref{fig:error} give the main results. PITE needs fewer executions than LUCJ to reach 1.6~mHa for N$_2$ at 2.00~\AA\ (ratio 4.25, CI 3.47--5.57, $P(\geq1.5)=1.00$) and for H$_2$O at equilibrium (1.53, CI 1.32--1.82, $P(\geq1.5)=0.60$). The pre-registered rule is therefore met and the study continued. The H$_2$O result is not robust: without interpolation, both samplers first reach the target at the same budget (Appendix~\ref{app:sensitivity}). On the other systems LUCJ needs fewer executions (ratios 0.35--0.59). For the 28-qubit Hubbard ring PITE does not reach 1.6~mHa within $10^5$ executions (error 2.6~mHa at $10^5$, against 0.13~mHa for LUCJ and 0.42~mHa for SKQD). For the 32-qubit N$_2$ system no sampler reaches 1.6~mHa within $10^5$ executions, so the rule cannot be applied; at 10~mHa SKQD, PITE and LUCJ need $7.8\times10^3$, $1.0\times10^4$ and $6.7\times10^4$ executions, at 5~mHa SKQD and PITE need $2.2\times10^4$ and $3.3\times10^4$ and LUCJ does not get there, and the errors at $10^5$ executions are 1.7 (SKQD), 2.0 (PITE), 4.9 (Ground) and 8.1~mHa (LUCJ).
 
-\section{Hardware results}
-\pending{per-sampler errors with strict post-selection and with configuration recovery; ancilla as an error flag (valid-particle-number fraction for accepted versus rejected shots); comparison with the noiseless and noisy simulations of the same circuits}
+SKQD needs fewer executions than PITE on every system where both reach the target; the upper ends of the SKQD/PITE intervals are 0.46--0.95. Sampling the exact ground state is never the best strategy: across the 20- and 24-qubit systems and the scan, Ground needs 3.4 to 24 times more executions than the best of LUCJ, SKQD and PITE, and ITE-ideal 4 to 11 times more (it does not reach the target at 2.40~\AA). The PITE centre matters little (PITE-centre, with HF, MP2 or exact centres, is never better than PITE), and the Trotterized PITE circuits on the 20-qubit rings need more executions than the exact filter ($1.25\times10^4$ and $8.3\times10^3$, against $6.4\times10^3$ and $2.2\times10^3$).
+
+Two features of the setting limit what these numbers mean. First, on the 20-qubit rings every sampler reaches the target only once its subspace covers 92--100\% of the 63\,504-dimensional space, and on the 28-qubit ring LUCJ covers 98\% at its target budget: here SQD is close to exact diagonalization by exhaustion. For the molecules the subspace at the target budget covers 4--73\% of the space, so the comparison is less dominated by coverage, but the active spaces are still small enough that coverage helps. Second, the samplers are simulated exactly; the PITE filter in particular is applied without Trotter error.
+
+\begin{table*}[t]
+\caption{Executions to reach 1.6~mHa (evaluation sets, setting chosen per budget) and the shot ratios with 95\% bootstrap CIs. ``n.r.'': not reached within the largest budget ($10^6$; $10^5$ for 28 and 32 qubits).}
+\label{tab:main}
+\input{tables/main.tex}
+\end{table*}
+
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{figures/error_vs_shots.pdf}
+\caption{Mean SQD error on the evaluation sets against circuit executions (rejected PITE shots included) for four systems; error bars are standard errors over the ten evaluation sets, and the dashed line is 1.6~mHa. Points with zero error (full subspace) are not drawn.}
+\label{fig:error}
+\end{figure*}
+
+\subsection{N$_2$ bond scan}
+Table~\ref{tab:scan} and Fig.~\ref{fig:scan} extend N$_2$ to six bond lengths. LUCJ needs fewer executions than PITE only at 1.10~\AA; from 1.30~\AA\ on PITE needs fewer, by factors of 4.86 (1.30~\AA), 1.63 and 1.53 (1.50 and 1.70~\AA, intervals reaching down to 1.26), 4.25 (2.00~\AA) and 11.3 (2.40~\AA). The trend is not monotonic. The number of executions PITE needs changes smoothly with $R$ (from $2.5\times10^4$ to $8.3\times10^4$), whereas LUCJ jumps from $1.6\times10^4$ at 1.10~\AA\ to $1.3\times10^5$ at 1.30~\AA\ and to $9.4\times10^5$ at 2.40~\AA; the ratio follows LUCJ. Of the hypotheses fixed before the scan, H1 (the ratio grows with $R$) holds only loosely (Spearman $\rho=0.60$, $n=6$), H2 (the ratio tracks the quality of the CCSD-based LUCJ state) is not supported ($\rho=0.30$ with $|E_\mathrm{CCSD}-E_0|$ over the five geometries where CCSD converged, and $\rho=-0.43$ with the ground-state overlap of the selected LUCJ setting), and H3 (SKQD needs fewer executions than PITE at every $R$) holds, with SKQD/PITE intervals between 0.38 and 0.72.
+
+\begin{table}[t]
+\caption{N$_2$ bond scan (24 qubits): executions to 1.6~mHa, CCSD error (mHa) and shot ratios with 95\% CIs. $^a$CCSD not converged (MP2 amplitudes used).}
+\label{tab:scan}
+\resizebox{\columnwidth}{!}{\input{tables/scan.tex}}
+\end{table}
+
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{figures/n2_scan.pdf}
+\caption{N$_2$ bond scan. Left: executions to reach 1.6~mHa. Right: shot ratios LUCJ/PITE (with 95\% bootstrap CIs) and SKQD/PITE; values above 1 favour PITE. The dashed line is the pre-registered threshold 1.5.}
+\label{fig:scan}
+\end{figure*}
+
+\subsection{Mechanism}
+The SQD subspace is built from distinct strings, so the relevant property of a sampler is how fast it finds new strings, not how close it is to the ground state. Let $q_s$ be the probability that a drawn $\alpha$ or $\beta$ string is $s$ (spin-averaged, matching the union used to build the subspace). For $n$ accepted executions, $2n$ strings are drawn and the expected number of distinct strings is $\sum_s[1-(1-q_s)^{2n}]$. Rebuilding the selected states at $10^4$ executions, this prediction matches the measured number of distinct strings for all 62 (system, sampler) pairs with a median relative deviation of 1.3\% (Spearman $\rho=0.99$; Fig.~\ref{fig:mech}c). Near equilibrium the HF string dominates and the tail weight $1-\max_s q_s$ orders the samplers (N$_2$ at 1.10~\AA: 0.24, 0.11, 0.09 and 0.06 for LUCJ, SKQD, PITE and Ground, with 180, 140, 102 and 73 expected strings at $10^4$ executions); in stretched systems the number of strings with probability above about $1/n$ matters, which a single summary number does not capture. In all ten systems for which the states were rebuilt, Ground and ITE-ideal find the fewest strings.
+
+For N$_2$ at 2.00~\AA\ (Fig.~\ref{fig:mech}a,b), the expected numbers of distinct strings after $10^4$ executions are 282 for SKQD, 220 for PITE, 198 for LUCJ, 146 for Ground and 88 for ITE-ideal. The ground-state overlaps are 0.34 (SKQD), 0.61 (PITE), $<10^{-3}$ (the selected LUCJ setting), 1 and 0.82. Two failure modes follow. States close to the ground state (Ground, ITE-ideal) find few strings and leave ground-state weight outside the subspace; PITE moves the base state towards the ground state and pays in discovery rate and in acceptance (0.53 here, 0.24 at 2.40~\AA). SKQD spreads its shots over several Krylov states that share the important strings without collapsing onto them.
+
+The LUCJ results show the same effect from the other side (Table~\ref{tab:lucj} and Fig.~\ref{fig:mech}d). In every molecular system the LUCJ setting selected at the target budget is a compressed-fit variant, with ground-state overlap between $10^{-4}$ and 0.78 (below $10^{-2}$ in four of the eight systems) and $\langle H\rangle$ 0.35--4.2~Ha above $E_0$. The uncompressed variants have much larger overlaps (0.94--0.97 at 1.10~\AA) but concentrate on few strings: restricted to them, LUCJ does not reach 1.6~mHa on any molecule within $10^6$ executions, with errors of 15--44~mHa at that budget. The PITE--LUCJ comparison therefore depends on which LUCJ variants are allowed; with the uncompressed ones only, PITE wins on every molecule. In SQD, a sampled state with high fidelity is not a good sampler unless its weight is spread over the configurations that matter.
+
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{figures/mechanism.pdf}
+\caption{Mechanism. (a)~Distinct sampled strings and (b)~ground-state weight outside the subspace against executions for N$_2$ at 2.00~\AA\ (792 strings in total, dotted). (c)~Measured distinct strings at $10^4$ executions against the number expected from each sampler's string distribution, for all systems and samplers. (d)~SQD error at $10^5$ executions against ground-state overlap for all LUCJ settings in the N$_2$ scan. All uncompressed variants (open) stay above 25~mHa although their overlaps are the largest; only compressed-fit variants (filled) come below 1.6~mHa (dashed), one of them with overlap $5\times10^{-5}$.}
+\label{fig:mech}
+\end{figure*}
+
+\begin{table}[t]
+\caption{Dependence on the LUCJ variants allowed in the selection. $^b$Restricted to uncompressed variants, LUCJ does not reach 1.6~mHa within $10^6$ executions; PITE does.}
+\label{tab:lucj}
+\resizebox{\columnwidth}{!}{\input{tables/lucj_variants.tex}}
+\end{table}
+
+\subsection{Gate cost}
+Equal executions is the right unit only if executions cost the same. They do not (Table~\ref{tab:gates}, Fig.~\ref{fig:gates}). For the molecules a single first-order Trotter step of the double-factorized Hamiltonian has 67\,000--81\,000 two-qubit gates on the heavy-hex model and the ancilla-coupled step 117\,000--141\,000, against 1\,080--5\,585 for the selected LUCJ circuits. Even with these lower bounds, PITE needs 10--68 times more executions $\times$ two-qubit gates than LUCJ to reach 1.6~mHa on the molecules (LUCJ/PITE 0.015--0.097), including N$_2$ at 2.40~\AA, where PITE needs 11 times fewer executions. On the 20-qubit rings the gap is smaller (0.30--0.33). With cost-aware selection SKQD prefers small Krylov dimensions and is cheaper than, or on a par with, PITE everywhere (SKQD/PITE 0.33--0.99). Because the PITE and SKQD costs are lower bounds and one first-order step is far from accurate at the filter strengths used, these conclusions are conservative.
+
+\begin{table*}[t]
+\caption{Two-qubit gates per execution after transpilation to a heavy-hex device model, for the cost-aware settings, and gate-weighted ratios of (executions to 1.6~mHa)$\times$(gates per execution); values below 1 favour the numerator. $^\dagger$Lower bounds (one first-order Trotter step per time step or filter application).}
+\label{tab:gates}
+\input{tables/gates.tex}
+\end{table*}
+
+\begin{figure}[t]
+\includegraphics[width=\columnwidth]{figures/gate_cost.pdf}
+\caption{Executions $\times$ two-qubit gates to reach 1.6~mHa with cost-aware selection (PITE and SKQD costs are lower bounds). PITE does not reach the target for the 28-qubit ring.}
+\label{fig:gates}
+\end{figure}
+
+\subsection{Hardware}
+Table~\ref{tab:hw} and Fig.~\ref{fig:hw} summarize the two hardware runs. Only 11--17\% of the PITE shots had the correct particle numbers, against 17--30\% for LUCJ and 49--55\% for SKQD, in line with the circuit sizes. The ancilla accepted 49.5\% and 49.9\% of the shots (81.8\% in noiseless simulation of the same circuits), and accepted and rejected shots had nearly the same fraction of valid particle numbers (0.107 and 0.108 on \texttt{ibm\_fez}, 0.174 and 0.164 on \texttt{ibm\_kingston}), so the ancilla did not act as an error flag. With strict post-selection, PITE samples gave the largest errors at 100--1000 executions on both devices, whereas in noiseless simulation the three samplers are within a factor of 2.3 at 100 executions and identical from 300. Because the 400-dimensional space is covered after about 1000 valid shots, all samplers reach the exact energy with the full data, with or without configuration recovery; the hardware test therefore probes the low-shot regime and the effect of noise on the samples, not accuracy at scale.
+
+\begin{table}[t]
+\caption{Hardware (12-qubit Hubbard ring, 40\,000 executions per sampler and device). Valid $N$: fraction of shots with the correct particle numbers; accepted: PITE ancilla outcome 0. Errors are means over 20 random subsamples; ``0'' means the subspace was the full space.}
+\label{tab:hw}
+\resizebox{\columnwidth}{!}{\input{tables/hardware.tex}}
+\end{table}
+
+\begin{figure*}[t]
+\includegraphics[width=\textwidth]{figures/hardware.pdf}
+\caption{Strict-post-selection SQD error against subsampled executions on \texttt{ibm\_fez} and \texttt{ibm\_kingston} (solid) and in noiseless simulation of the same circuits (dashed). Zero errors are not drawn.}
+\label{fig:hw}
+\end{figure*}
+
+\subsection{Solver and interpolation checks}\label{sec:solver}
+The SQD solver of \texttt{qiskit-addon-sqd} (v0.14.2) calls PySCF's fixed-space selected-CI Davidson iteration, which starts from the configuration with the lowest diagonal energy. If the projected Hamiltonian splits into blocks that are not coupled, the iteration stays in the block of that configuration. For the Hubbard model in the site basis this happens easily, because only nearest-neighbour hops couple configurations. Replaying the benchmark draws of our first Hubbard runs, which used this solver, its energy was above the lowest eigenvalue of the projected Hamiltonian in 61 and 170 of 6318 subspaces ($U/t=4$ and 8), by up to 5.7~Ha, mostly at 100--316 executions (Appendix~\ref{app:solver}). All Hubbard results here use the block-exact solver; the shots-to-target values were unchanged by the rerun. For the four 24-qubit molecular systems in the main comparison, a Lanczos reference from a dense start vector agreed with the stored energies in all but 3 of 22\,464 subspaces (N$_2$ at 2.00~\AA, 100 executions, up to 37~mHa), which do not affect any reported number. Separately, an exact (zero) error at a budget turned the log--log interpolation into a step to the next budget and briefly changed one ratio from 0.51 to 1.56; the error floor removes this, and Appendix~\ref{app:sensitivity} shows the ratios under other interpolation rules.
 
 \section{Discussion}
-\pending{where PITE helps and where it does not, and why; limitations: exact (untrotterised) state simulation in the benchmark, active spaces small enough for FCI, one hardware system of 12 qubits, idealised references not implementable}
+\emph{When does PITE help?} Against a coupled-cluster-initialized LUCJ sampler, PITE saves executions when the LUCJ state either concentrates on the HF string (uncompressed variants) or, for stretched N$_2$, spreads its weight over the wrong strings (compressed variants). In those cases the cosine filter applied to the HF or LUCJ state leaves enough weight spread over the relevant strings while moving it away from irrelevant ones; we infer this from the string statistics, not from a direct analysis of the filtered amplitudes. It does not help when the base state is already a good sampler (N$_2$ at 1.10~\AA, H$_2$O stretched, the Hubbard rings), and it never beats SKQD, which spreads shots over several time-evolved states without rejecting any.
+
+\emph{Why does filtering cost shots?} Pushing the state towards the ground state lowers the rate at which new strings are found; the Ground and ITE-ideal references, which find the fewest strings in every system, show that a perfect filter would make this worse, not better. PITE also loses rejected shots. The same reasoning explains why the most accurate LUCJ circuits are the worst samplers. This agrees with the concentration argument of Refs.~\cite{reinholdt2025critical,stockinger2026sqdaa} and adds a quantitative predictor: the expected number of distinct strings computed from the state.
+
+\emph{Does it survive gate counting?} Not on current hardware models: an ancilla-coupled time evolution of a molecular Hamiltonian is two orders of magnitude larger than an LUCJ circuit, and in the hardware test the larger PITE circuit suffered most from noise while its ancilla did not flag errors. A PITE sampler would need a much cheaper ancilla-coupled evolution, or a regime where shots rather than gates limit the cost, to be competitive.
+
+\emph{Limitations.} The benchmark simulates the samplers exactly; Trotterized PITE was tested only on the 20-qubit rings, where it was worse than the exact filter. The active spaces are small enough for FCI, and on the Hubbard rings the target is reached only near full coverage; the 32-qubit system, where coverage is far from complete, could not be decided at 1.6~mHa within $10^5$ executions. Only first-order PITE with one or two steps and fixed centres was tested; optimized schedules~\cite{nishi2023pite} or other filters may behave differently. The LUCJ result depends on the allowed variants (Table~\ref{tab:lucj}). The hardware test uses one 12-qubit system. The gate costs are lower bounds on one device model. Several changes were made after the plan was fixed; Appendix~\ref{app:deviations} lists them with their effect.
 
 \section{Conclusion}
-\pending{}
+At equal circuit executions, first-order PITE samples reach a 1.6~mHa SQD error with fewer executions than coupled-cluster-initialized LUCJ samples for stretched N$_2$ (1.30--2.40~\AA) and, marginally, for H$_2$O at equilibrium, but never with fewer than SKQD, and the advantage over LUCJ disappears when two-qubit gates are counted. The number of distinct configurations a sampler finds, predicted accurately from its string distribution, is consistent with both the advantage and its limits: SQD rewards spread over the important configurations, not fidelity to the ground state. These results suggest that filters are worth pursuing for SQD only in combination with mechanisms that keep the samples spread, and only with ancilla-coupled evolutions far cheaper than those counted here.
 
 \section*{Data and code availability}
-Code, configurations, all benchmark outputs and every hardware shot will be available at \url{https://github.com/Sumitchongder/pite-sqd} (code version \pending{commit}).
+Code, configurations, the plan and its dated changes, and the analysis scripts that produce every figure and table are available at \url{https://github.com/Sumitchongder/pite-sqd}; release v1.0 is the version used here and carries an archive with all benchmark outputs and the hardware shot counts.
 
 \begin{acknowledgments}
 The author acknowledges the use of IBM Quantum services and of the high-performance computing facility of IIT Jodhpur. The views expressed are those of the author and do not reflect the official policy or position of IBM or the IBM Quantum team.
-Generative AI (Anthropic's Claude) was used to write and debug code and to draft and edit the manuscript. The author reviewed and verified all code, derivations, results and references and takes full responsibility for the content.
+Generative AI (Anthropic's Claude) was used to write and debug code, to design analyses and to draft and edit the manuscript. The author reviewed and verified all code, derivations, results and references and takes full responsibility for the content.
 \end{acknowledgments}
+
+\appendix
+
+\section{Changes after the plan was fixed}\label{app:deviations}
+The plan, including the decision rule, was fixed on 6 December 2026, after 12- and 16-qubit pilots only. Table~\ref{tab:dev} lists every later change.
+
+\begin{table*}[t]
+\caption{Changes after the plan was fixed, in the order made. ``Before results'': no result of the affected system existed when the change was decided.}
+\label{tab:dev}
+\begin{tabular}{p{0.15\textwidth}p{0.36\textwidth}p{0.09\textwidth}p{0.28\textwidth}}
+\toprule
+Scope & Change and reason & Before results & Effect \\
+\midrule
+28-qubit ring & Budgets capped at $10^5$ (plan: $10^6$); runs with $10^6$ did not finish within the partition limit & yes & targets not reached by $10^5$ are reported as not reached \\
+28- and 32-qubit systems & Lower spectral bound from the ground energy (padded by 5\% of the width) instead of a second Lanczos run & yes & rescales SKQD $\Delta t$ and PITE $x$ by a few percent \\
+All Hubbard systems & Block-exact solver instead of \texttt{solve\_fermion} (Sec.~\ref{sec:solver}) & no (20-qubit rings rerun) & shots-to-target tables unchanged \\
+All systems & Errors floored at $10^{-9}$~Ha before interpolation; the plan did not specify zero errors & no & one ratio restored from 1.56 to 0.51; Table~\ref{tab:sens} \\
+N$_2$ & Bond scan with four extra geometries; hypotheses H1--H3 fixed before the runs & yes & new results only \\
+All & Mechanism and gate-cost analyses, defined before they were run & -- & reported next to, not instead of, the equal-shot results \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\section{Sensitivity to the interpolation rule}\label{app:sensitivity}
+Table~\ref{tab:sens} gives the LUCJ/PITE ratio at 1.6~mHa under the pre-registered log--log rule with three error floors, with the error interpolated linearly in $\log S$, and without interpolation (first budget reaching the target). The floor does not matter. Without interpolation the half-decade grid makes ratios of 1 common; the passes for N$_2$ at 1.30, 1.50, 2.00 and 2.40~\AA\ remain, those for N$_2$ at 1.70~\AA\ and H$_2$O at equilibrium do not.
+
+\begin{table}[t]
+\caption{LUCJ/PITE ratio at 1.6~mHa under different interpolation rules.}
+\label{tab:sens}
+\resizebox{\columnwidth}{!}{\input{tables/sensitivity.tex}}
+\end{table}
+
+\section{Solver check}\label{app:solver}
+For each system, the benchmark draws of the first runs were replayed (same settings, budgets, seeds and random streams) and each subspace was diagonalized again with an independent solver: the block-exact solver for the Hubbard rings and a Lanczos iteration with PySCF's selected-CI sigma vector from a dense start vector for the molecules. Replayed subspaces were matched to the stored ones by dimension, string count, number of distinct samples and ground-state weight. Table~\ref{tab:solver} counts the subspaces in which the stored energy was more than 1~$\mu$Ha above the reference. The independent solver was never higher than the stored energy by more than $10^{-10}$~Ha.
+
+\begin{table}[t]
+\caption{Stored SQD energies above the lowest eigenvalue of the projected Hamiltonian (first runs).}
+\label{tab:solver}
+\resizebox{\columnwidth}{!}{\input{tables/solver.tex}}
+\end{table}
 
 \bibliography{refs}
 \end{document}
