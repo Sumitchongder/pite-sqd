@@ -120,6 +120,56 @@ def trotter_steps(form: DiagCoulombForm, time: float, n_steps: int, shift: float
     return qc
 
 
+def df_hamiltonian(system: System, tol: float = 1e-3, max_vecs: int | None = None):
+    """Double factorization of the (molecular) Hamiltonian in the sampling basis (ffsim, Cholesky)."""
+    mol = ffsim.MolecularHamiltonian(np.asarray(system.h1), np.asarray(system.eri), system.ecore)
+    return ffsim.DoubleFactorizedHamiltonian.from_molecular_hamiltonian(mol, tol=tol, max_vecs=max_vecs)
+
+
+def _df_diag_op(J: np.ndarray, L: int, nq: int, control: int | None, scale: float = 1.0) -> SparsePauliOp:
+    """``scale * 1/2 sum_{ij,st} J_ij n_is n_jt`` on qubits ``i + s L`` (n_is n_is = n_is), optionally times ``Z_control``."""
+    lin: dict[int, float] = {}
+    quad: dict[tuple[int, int], float] = {}
+    for i in range(L):
+        for j in range(L):
+            for s in (0, 1):
+                for t in (0, 1):
+                    q, r = i + s * L, j + t * L
+                    c = 0.5 * scale * J[i, j]
+                    if q == r:
+                        lin[q] = lin.get(q, 0.0) + c
+                    else:
+                        key = (min(q, r), max(q, r))
+                        quad[key] = quad.get(key, 0.0) + c
+    return _diag_op(lin, quad, 0.0, nq, control)
+
+
+def df_trotter_step(system: System, time: float, shift: float = 0.0, control: int | None = None, nq: int | None = None,
+                    df=None, tol: float = 1e-3) -> QuantumCircuit:
+    """One first-order Trotter step of ``exp(-i time (H - shift) [x Z_control])`` for a molecular Hamiltonian.
+
+    Double-factorized form: one-body term in its eigenbasis, then each factor t as R(U_t) exp(-i time D_t) R(U_t)^dag,
+    with D_t diagonal in occupation numbers. A Z_control factor multiplies only the diagonal rotations
+    (R exp(-i th D Z_a) R^dag = exp(-i th R D R^dag Z_a)), as in :func:`trotter_steps`.
+    """
+    L = system.norb
+    nq = nq if nq is not None else 2 * L
+    df = df if df is not None else df_hamiltonian(system, tol=tol)
+    qc = QuantumCircuit(nq)
+    sys_q = list(range(2 * L))
+    kappa = np.asarray(df.one_body_tensor)
+    eps, W = np.linalg.eigh(kappa)
+    Kd = _diag_op({p + s * L: eps[p] for p in range(L) for s in (0, 1)}, {}, float(df.constant) - shift, nq, control)
+    qc.append(ffsim.qiskit.OrbitalRotationJW(L, W.conj().T), sys_q)
+    _evolve_diag(qc, Kd, time)
+    qc.append(ffsim.qiskit.OrbitalRotationJW(L, W), sys_q)
+    for J, U in zip(df.diag_coulomb_mats, df.orbital_rotations):
+        qc.append(ffsim.qiskit.OrbitalRotationJW(L, np.asarray(U).conj().T), sys_q)
+        _evolve_diag(qc, _df_diag_op(np.asarray(J), L, nq, control), time)
+        qc.append(ffsim.qiskit.OrbitalRotationJW(L, np.asarray(U)), sys_q)
+    return qc
+
+
 def hf_prep(system: System) -> QuantumCircuit:
     L, (na, nb) = system.norb, system.nelec
     qc = QuantumCircuit(2 * L)

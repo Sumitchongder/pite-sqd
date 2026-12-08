@@ -1,0 +1,36 @@
+# N2 bond-length scan (added 2026-12-08, before any scan result): N2 at 2.40 A, cc-pVDZ, (10e, 12o): 24 qubits.
+# Secondary analysis, not part of the pre-registered kill test; same grid, seeds and selection rule as n2_eq_24q
+# (1.10 A) and n2_str_24q (2.00 A). Hypothesis and analysis plan: docs/research_plan.md, 'N2 bond-length scan'.
+# If CCSD does not converge, LUCJ uses MP2 amplitudes and the PITE centre the MP2 energy (as pre-specified).
+name: n2_r240_24q
+output_dir: results
+cache_dir: data
+system:
+  kind: molecule
+  name: n2_r240_24q
+  atom: "N 0 0 0; N 0 0 2.40"
+  basis: cc-pvdz
+  norb: 12
+  nelec: [5, 5]
+bench:
+  shots: [100, 316, 1000, 3162, 10000, 31623, 100000, 316228, 1000000]
+  select_seeds: 3
+  eval_seeds: 10
+  targets_mha: [10.0, 5.0, 1.6, 1.0]
+  primary_target_mha: 1.6
+  kill_candidate: PITE
+  kill_baseline: LUCJ
+  kill_threshold: 1.5
+  families:
+    LUCJ:
+      - {kind: lucj, n_reps: [1, 2], pairs: [heavy-hex, all], optimize: [false, true]}
+    SKQD:
+      - {kind: skqd, base: hf, krylov_dim: [2, 4, 8], dt_units: [0.5, 1, 2, 4]}
+    PITE:
+      - {kind: pite, base: [hf, lucj], n_reps: 1, pairs: heavy-hex, steps: [1, 2], x_units: [0.5, 1, 2, 4], centre: ccsd}
+    ITE-ideal:
+      - {kind: ite, base: hf, steps: 1, x_units: [0.5, 1, 2, 4, 8]}
+    Ground:
+      - {kind: ground}
+    PITE-centre:
+      - {kind: pite, base: hf, steps: 1, x_units: [1, 2], centre: [hf, mp2, fci]}

@@ -111,3 +111,29 @@ subspace saturates quickly, so the hardware part tests noise robustness, not sca
   every system (benchmark.json recomputed from runs.csv with `pitesqd summary`; no SQD rerun).
   `scripts/s2t_sensitivity.py` reports the kill ratio for floors 1e-12 and 1e-6 Ha, for linear-in-error
   interpolation and for no interpolation (first grid budget), and the paper reports this table.
+
+## Secondary analyses added 2026-12-08 (after the primary results, before any of their own results)
+These are not part of the pre-registered kill test. They are fixed here before they are run.
+
+### N2 bond-length scan (24 qubits)
+Configs n2_r130_24q, n2_r150_24q, n2_r170_24q, n2_r240_24q (R = 1.30, 1.50, 1.70, 2.40 A) join n2_eq_24q
+(1.10 A) and n2_str_24q (2.00 A). Same basis, active space, budget grid, seeds, sampler grid and selection
+rule; CCSD -> MP2 fallback as before.
+* H1: the ratio shots(LUCJ)/shots(PITE) at 1.6 mHa grows with R. Test: Spearman rank correlation between R
+  and the ratio over the six geometries (reported with its value, no significance claim from n = 6), and
+  the ratio with its bootstrap 95% CI at every R.
+* H2: the ratio tracks the quality of the CCSD-initialised LUCJ state. Test: rank correlation of the ratio
+  with the LUCJ ground-state overlap and with |E_CCSD - E_FCI| (samplers.json, benchmark.json) across R.
+* H3: SKQD needs fewer shots than PITE at every R (bootstrap CI of SKQD/PITE below 1).
+Any outcome is reported, including a non-monotonic one.
+
+### Mechanism (scripts/mechanism.py)
+For the selected settings: distinct sampled strings, subspace dimension and ground-state weight outside the
+subspace against executions; string tail weight 1 - max_s q_s and expected distinct strings at the budget.
+Expectation: samplers closer to the ground state (Ground, ITE-ideal, strong PITE filters) put more weight on
+the dominant string, discover fewer strings per shot and need more shots.
+
+### Gate cost (scripts/gate_costs.py)
+Two-qubit gates per execution after transpilation to FakeFez (optimization level 1), and shots x gates to
+the targets. LUCJ exact; SKQD and PITE lower bounds (one first-order Trotter step per dt / per filter
+application; double factorization truncated at 1e-3). Reported next to the equal-shot results, not instead.
