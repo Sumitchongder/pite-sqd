@@ -14,6 +14,10 @@ application (PITE), and for molecules a double factorization truncated at --df-t
 exact time evolution and exact filters, so the true circuits at the same accuracy are longer. Lower bounds
 favour SKQD and PITE in the comparison with LUCJ, so a conclusion against them is conservative.
 
+A second, cost-aware comparison fixes one setting per family, chosen on the selection seeds by the smallest
+(shots to target) x (gates per shot), and evaluates it on the evaluation seeds; this answers whether a cheaper
+setting (e.g. heavy-hex LUCJ, small Krylov dimension) changes the conclusion.
+
 Usage: python scripts/gate_costs.py CONFIG.yaml [CONFIG2.yaml ...] [--opt-level 1] [--df-tol 1e-3]
 Writes results/<name>/gate_costs.json and prints a table.
 """
@@ -21,13 +25,16 @@ Writes results/<name>/gate_costs.json and prints a table.
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 import time
+from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
 
+from pitesqd.benchmark import EVAL, SELECT, shots_to_target
 from pitesqd.circuits import DiagCoulombForm, df_hamiltonian, df_trotter_step, hf_prep, lucj_circuit, trotter_steps, two_qubit_count
 from pitesqd.config import load_config
 from pitesqd.systems import load_or_build
@@ -96,6 +103,31 @@ def costs_for(config: str, opt: int, df_tol: float) -> dict:
             g = per_shot(fam, metas[(fam, setting)]["spec"])
             out["families"][fam][t] = dict(shots=s2t, setting=setting, gates_per_shot=g,
                                            gate_shots=g * s2t if math.isfinite(s2t) else math.inf)
+    # cost-aware selection: one fixed setting per family, chosen on the SELECTION seeds by the smallest
+    # (shots to target) x (2q gates per shot), then evaluated on the evaluation seeds
+    curves = defaultdict(list)
+    with (outdir / "runs.csv").open() as f:
+        for r in csv.DictReader(f):
+            e = float(r["error"]) if r["error"] not in ("", "None") else math.inf
+            curves[(r["family"], r["setting"], r["phase"], int(r["shots"]))].append(e)
+    out["cost_aware"] = {}
+    for fam in FAMILIES:
+        if fam not in res["shots_to_target"]:
+            continue
+        out["cost_aware"][fam] = {}
+        settings = [k[1] for k in metas if k[0] == fam]
+        for t in res["shots_to_target"][fam]:
+            eps = float(t) * 1e-3
+            best = None
+            for st in settings:
+                g = per_shot(fam, metas[(fam, st)]["spec"])
+                sel = [float(np.mean(curves[(fam, st, SELECT, S)])) for S in shots]
+                c = g * shots_to_target(shots, sel, eps)
+                if best is None or c < best[0]:
+                    best = (c, st, g)
+            _, st, g = best
+            ev = shots_to_target(shots, [float(np.mean(curves[(fam, st, EVAL, S)])) for S in shots], eps)
+            out["cost_aware"][fam][t] = dict(setting=st, gates_per_shot=g, shots=ev, gate_shots=g * ev if math.isfinite(ev) else math.inf)
     out["lucj"] = {f"n_reps={k[0]},pairs={k[1]},optimize={k[2]}": v for k, v in lucj_cache.items()}
     out["seconds"] = time.time() - t0
     (outdir / "gate_costs.json").write_text(json.dumps(out, indent=1, default=str))
@@ -128,6 +160,14 @@ def main() -> None:
         if base and pite and math.isfinite(base["gate_shots"]) and math.isfinite(pite["gate_shots"]):
             print(f"   gate-weighted ratio LUCJ/PITE = {base['gate_shots'] / pite['gate_shots']:.3g} "
                   f"(shot ratio {base['shots'] / pite['shots']:.3g}); PITE cost is a lower bound")
+        print("   cost-aware selection (one setting per family, chosen on selection seeds by shots x 2q):")
+        for fam, d in r["cost_aware"].items():
+            x = d.get(t)
+            if x:
+                print(f"   {fam:12s} {fmt(x['shots']):>10s} {x['gates_per_shot']:>10d} {fmt(x['gate_shots']):>12s}  {x['setting']}")
+        b, p = r["cost_aware"].get("LUCJ", {}).get(t), r["cost_aware"].get("PITE", {}).get(t)
+        if b and p and math.isfinite(b["gate_shots"]) and math.isfinite(p["gate_shots"]):
+            print(f"   cost-aware gate-weighted ratio LUCJ/PITE = {b['gate_shots'] / p['gate_shots']:.3g}")
     np.seterr(all="ignore")
 
 
