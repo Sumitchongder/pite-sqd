@@ -5,8 +5,22 @@ authors:
   - family-names: Chongder
     given-names: Sumit Tapas
     affiliation: "Department of Computer Science & Engineering and Department of Physics, Indian Institute of Technology Jodhpur"
-version: 0.1.0
-date-released: 2026-12-06
+version: 1.0.0
+date-released: 2026-12-08
+doi: 10.48550/arXiv.2612.12947
 license: Apache-2.0
 repository-code: "https://github.com/Sumitchongder/pite-sqd"
 keywords: [quantum computing, sample-based quantum diagonalization, SQD, probabilistic imaginary-time evolution, PITE, LUCJ, SKQD, quantum chemistry]
+preferred-citation:
+  type: article
+  title: "Probabilistic imaginary-time evolution as a sampler for sample-based quantum diagonalization: an equal-shot and gate-cost benchmark"
+  authors:
+    - family-names: Chongder
+      given-names: Sumit Tapas
+      affiliation: "Indian Institute of Technology Jodhpur"
+  year: 2026
+  doi: 10.48550/arXiv.2612.12947
+  url: "https://arxiv.org/abs/2612.12947"
+  identifiers:
+    - type: other
+      value: "arXiv:2612.12947"

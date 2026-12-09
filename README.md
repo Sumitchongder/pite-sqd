@@ -1,21 +1,49 @@
 # pite-sqd
 
-**Imaginary-time-filtered sampling for sample-based quantum diagonalization.**
-An equal-shot comparison of three ways to generate the configurations that SQD diagonalizes over:
-LUCJ circuits, sample-based Krylov (SKQD) states, and probabilistic imaginary-time evolution (PITE)
-with ancilla post-selection, counting every rejected PITE shot against the budget.
+[![arXiv](https://img.shields.io/badge/arXiv-2612.12947-b31b1b.svg)](https://arxiv.org/abs/2612.12947)
+[![DOI](https://img.shields.io/badge/DOI-10.48550%2FarXiv.2612.12947-blue.svg)](https://doi.org/10.48550/arXiv.2612.12947)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-green.svg)](LICENSE)
+
+Code and analysis for **S. T. Chongder, "Probabilistic imaginary-time evolution as a sampler for sample-based
+quantum diagonalization: an equal-shot and gate-cost benchmark", [arXiv:2612.12947](https://arxiv.org/abs/2612.12947) (2026).**
+
+An equal-shot comparison of three ways to generate the configurations that SQD diagonalizes over: LUCJ
+circuits, sample-based Krylov (SKQD) states, and probabilistic imaginary-time evolution (PITE) with ancilla
+post-selection, counting every rejected PITE shot against the budget, plus a two-qubit-gate cost comparison
+and a hardware test on two IBM Heron processors.
 
 | | |
 | --- | --- |
-| Question | At a fixed number of circuit executions, do 1-2 PITE steps give a lower SQD energy than LUCJ or SKQD samples, and for which systems? |
-| Systems | Hubbard rings (20, 28 qubits), N2 and H2O at equilibrium and stretched (24 qubits), N2 (32 qubits); 12-qubit Hubbard ring on hardware |
-| Protocol | settings selected by SQD energy on independent sample sets (no reference energy), evaluated on fresh sets; pre-registered kill test |
-| Status | pipeline complete and tested; 12/16-qubit pilots only. **No paper results yet**; they come from the HPC runs. |
+| Question | At a fixed number of circuit executions, do 1-2 PITE steps give a lower SQD energy than LUCJ or SKQD samples, for which systems, and does the answer survive counting two-qubit gates? |
+| Systems | Hubbard rings (20, 28 qubits), N2 and H2O at equilibrium and stretched (24 qubits), N2 bond scan 1.10-2.40 A (24 qubits), N2 (32 qubits); 12-qubit Hubbard ring on ibm_fez and ibm_kingston |
+| Protocol | settings selected by SQD energy on independent sample sets, evaluated on fresh sets; bootstrap CIs; decision rule fixed in `docs/research_plan.md` before the main runs; every later change in `docs/deviations.md` |
+| Findings | PITE needs fewer executions than CCSD-initialized LUCJ for stretched N2 (ratio 4.25 at 2.00 A, 1.5-11.3 over 1.30-2.40 A), never fewer than SKQD; counting two-qubit gates reverses the PITE-LUCJ result; the number of distinct strings a sampler finds is predicted by its string distribution (median deviation 1.3%) |
+| Data | all benchmark outputs, logs and hardware counts: archive attached to [release v1.0](https://github.com/Sumitchongder/pite-sqd/releases/tag/v1.0) |
+
+## Citation
+```bibtex
+@misc{chongder2026pitesqd,
+  title         = {Probabilistic imaginary-time evolution as a sampler for sample-based quantum diagonalization: an equal-shot and gate-cost benchmark},
+  author        = {Chongder, Sumit Tapas},
+  year          = {2026},
+  eprint        = {2612.12947},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph},
+  doi           = {10.48550/arXiv.2612.12947}
+}
+```
+
+## Reproduce the paper's figures and tables
+```bash
+# unpack the release archive into ./results and ./logs, then
+python paper/analysis/lucj_variants.py results 1000
+python paper/analysis/make_assets.py results logs      # -> paper/figures, paper/tables, paper/numbers.json
+```
 
 ## Install
 ```bash
 pip install -e ".[dev,hardware]"     # Python >= 3.10
-pytest -q                            # 38 tests, ~2 min
+pytest -q                            # 52 tests
 pitesqd all configs/smoke.yaml       # end-to-end in seconds
 ```
 
@@ -45,7 +73,7 @@ src/pitesqd/
   circuits.py    Qiskit circuits: HF, LUCJ, Trotterized SKQD and PITE (verified against exact states)
   hardware.py    one-job hardware/simulator experiment and analysis
   report.py      figures and Markdown report
-configs/         one YAML per system (pre-registered grids and kill test)
+configs/         one YAML per system (grids and decision rule fixed in the plan)
 hpc/             IITJ Slurm scripts (setup, smoke, system, benchmark, noise simulation)
 scripts/         run_qpu.py, select_hw_params.py, summarize.py
 notebooks/       qpu_execution.ipynb
